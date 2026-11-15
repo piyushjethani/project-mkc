@@ -16,6 +16,7 @@ import bannerRoutes from './banner.routes.js';
 import { festivalRouter, occasionRouter } from './curation.routes.js';
 import videoRoutes from './video.routes.js';
 import productRoutes from './product.routes.js';
+import deliveryRoutes from './delivery.routes.js';
 
 const router = Router();
 
@@ -31,6 +32,7 @@ router.use('/festivals', festivalRouter);
 router.use('/occasions', occasionRouter);
 router.use('/videos', videoRoutes);
 router.use('/products', productRoutes);
+router.use('/delivery', deliveryRoutes);
 
 // Admin Protected Routes
 router.use('/admin/settings', adminSettingsRouter);
