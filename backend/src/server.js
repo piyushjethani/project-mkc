@@ -143,6 +143,15 @@ export const startServer = async () => {
     console.log(`✓ [Backend] MUSKAN COLLECTION server active at http://localhost:${PORT}`);
   });
 
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`✗ [Port Error] Port ${PORT} is already in use by another process.`);
+      console.error(`  To free port ${PORT}, run: npx kill-port ${PORT}`);
+    } else {
+      console.error('✗ [Server Error]:', err.message);
+    }
+  });
+
   return server;
 };
 
