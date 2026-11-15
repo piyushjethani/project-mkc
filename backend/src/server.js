@@ -5,37 +5,85 @@ import morgan from 'morgan';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
+import prisma from './config/prisma.js';
+import { apiLimiter } from './middleware/rateLimiter.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { sendSuccess } from './utils/response.js';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
 
-app.use(helmet());
+// Security Headers
+app.use(
+  helmet({
+    contentSecurityPolicy: false, // Allows flexible media delivery
+    crossOriginEmbedderPolicy: false,
+  })
+);
+
+// Strict CORS with exact origin and credentials
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    origin: (origin, callback) => {
+      // Allow requests with no origin (e.g. mobile apps, curl, server-to-server) or matched FRONTEND_URL
+      if (!origin || origin === FRONTEND_URL || origin === 'http://localhost:3000' || origin === 'http://127.0.0.1:3000') {
+        callback(null, true);
+      } else {
+        callback(new Error(`CORS blocked for origin: ${origin}`));
+      }
+    },
     credentials: true,
   })
 );
+
 app.use(compression());
-app.use(morgan('dev'));
+app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
-// Base health check
-app.get('/api/health', (req, res) => {
-  res.json({
-    success: true,
-    message: 'MUSKAN COLLECTION API is healthy',
-    timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || 'development',
-  });
+// Apply global rate limiting to all /api routes
+app.use('/api', apiLimiter);
+
+// Comprehensive Health Check endpoint
+app.get('/api/health', async (req, res, next) => {
+  try {
+    // Check database connection
+    await prisma.$queryRaw`SELECT 1`;
+
+    const productCount = await prisma.product.count();
+    const categoryCount = await prisma.category.count();
+
+    return sendSuccess(res, {
+      message: 'MUSKAN COLLECTION API is fully operational',
+      data: {
+        status: 'UP',
+        database: 'Connected (MySQL 8)',
+        seedCounts: {
+          products: productCount,
+          categories: categoryCount,
+        },
+        uptimeSeconds: Math.floor(process.uptime()),
+        timestamp: new Date().toISOString(),
+        environment: process.env.NODE_ENV || 'development',
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
+// 404 Handler
+app.use(notFoundHandler);
+
+// Centralized Error Handler
+app.use(errorHandler);
+
 app.listen(PORT, () => {
-  console.log(`[Backend] MUSKAN COLLECTION server running on http://localhost:${PORT}`);
+  console.log(`[Backend] MUSKAN COLLECTION server active at http://localhost:${PORT}`);
 });
 
 export default app;

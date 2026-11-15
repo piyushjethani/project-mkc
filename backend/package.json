@@ -14,6 +14,9 @@
     "db:studio": "npx prisma studio",
     "test": "vitest run"
   },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  },
   "dependencies": {
     "@prisma/client": "^6.4.1",
     "bcryptjs": "^3.0.2",
