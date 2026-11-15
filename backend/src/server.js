@@ -30,14 +30,30 @@ app.use(
   })
 );
 
-// Process safety handlers
+// Process safety & crash logging
 process.on('uncaughtException', (err) => {
-  console.error('[Server] Uncaught Exception:', err.message);
+  console.error('[Server Crash] Uncaught Exception:', err.stack || err);
 });
 
-process.on('unhandledRejection', (reason) => {
-  console.error('[Server] Unhandled Rejection:', reason);
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('[Server Crash] Unhandled Rejection at:', promise, 'reason:', reason);
 });
+
+process.on('exit', (code) => {
+  console.log(`[Server] Process exiting with code: ${code}`);
+});
+
+// Periodic heartbeat to keep database pool active
+setInterval(async () => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch (err) {
+    console.warn('[Database] Heartbeat reconnecting:', err.message);
+    try {
+      await prisma.$connect();
+    } catch (_) {}
+  }
+}, 25000).unref();
 
 // Strict CORS with exact origin and credentials
 app.use(
