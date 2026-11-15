@@ -9,6 +9,7 @@ import prisma from './config/prisma.js';
 import { apiLimiter } from './middleware/rateLimiter.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { sendSuccess } from './utils/response.js';
+import apiRoutes from './routes/index.js';
 
 dotenv.config();
 
@@ -19,7 +20,7 @@ const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
 // Security Headers
 app.use(
   helmet({
-    contentSecurityPolicy: false, // Allows flexible media delivery
+    contentSecurityPolicy: false,
     crossOriginEmbedderPolicy: false,
   })
 );
@@ -28,8 +29,12 @@ app.use(
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (e.g. mobile apps, curl, server-to-server) or matched FRONTEND_URL
-      if (!origin || origin === FRONTEND_URL || origin === 'http://localhost:3000' || origin === 'http://127.0.0.1:3000') {
+      if (
+        !origin ||
+        origin === FRONTEND_URL ||
+        origin === 'http://localhost:3000' ||
+        origin === 'http://127.0.0.1:3000'
+      ) {
         callback(null, true);
       } else {
         callback(new Error(`CORS blocked for origin: ${origin}`));
@@ -51,7 +56,6 @@ app.use('/api', apiLimiter);
 // Comprehensive Health Check endpoint
 app.get('/api/health', async (req, res, next) => {
   try {
-    // Check database connection
     await prisma.$queryRaw`SELECT 1`;
 
     const productCount = await prisma.product.count();
@@ -76,14 +80,20 @@ app.get('/api/health', async (req, res, next) => {
   }
 });
 
+// Mount Main API Router
+app.use('/api', apiRoutes);
+
 // 404 Handler
 app.use(notFoundHandler);
 
 // Centralized Error Handler
 app.use(errorHandler);
 
-app.listen(PORT, () => {
-  console.log(`[Backend] MUSKAN COLLECTION server active at http://localhost:${PORT}`);
-});
+// Only listen if not running in a test suite
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(PORT, () => {
+    console.log(`[Backend] MUSKAN COLLECTION server active at http://localhost:${PORT}`);
+  });
+}
 
 export default app;

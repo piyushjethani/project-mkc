@@ -1,0 +1,33 @@
+import { Router } from 'express';
+import authRoutes from './auth.routes.js';
+import settingsRoutes, { adminSettingsRouter } from './settings.routes.js';
+import categoryRoutes, {
+  subcategoryRouter,
+  adminCategoryRouter,
+  adminSubcategoryRouter,
+} from './category.routes.js';
+import {
+  colorRouter,
+  sizeRouter,
+  adminColorRouter,
+  adminSizeRouter,
+} from './meta.routes.js';
+
+const router = Router();
+
+// Public Routes
+router.use('/auth', authRoutes);
+router.use('/settings', settingsRoutes);
+router.use('/categories', categoryRoutes);
+router.use('/subcategories', subcategoryRouter);
+router.use('/colors', colorRouter);
+router.use('/sizes', sizeRouter);
+
+// Admin Protected Routes
+router.use('/admin/settings', adminSettingsRouter);
+router.use('/admin/categories', adminCategoryRouter);
+router.use('/admin/subcategories', adminSubcategoryRouter);
+router.use('/admin/colors', adminColorRouter);
+router.use('/admin/sizes', adminSizeRouter);
+
+export default router;
