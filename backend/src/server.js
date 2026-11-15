@@ -30,6 +30,15 @@ app.use(
   })
 );
 
+// Process safety handlers
+process.on('uncaughtException', (err) => {
+  console.error('[Server] Uncaught Exception:', err.message);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[Server] Unhandled Rejection:', reason);
+});
+
 // Strict CORS with exact origin and credentials
 app.use(
   cors({
@@ -38,11 +47,13 @@ app.use(
         !origin ||
         origin === FRONTEND_URL ||
         origin === 'http://localhost:3000' ||
-        origin === 'http://127.0.0.1:3000'
+        origin === 'http://127.0.0.1:3000' ||
+        /^http:\/\/localhost:\d+$/.test(origin) ||
+        /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)
       ) {
         callback(null, true);
       } else {
-        callback(new Error(`CORS blocked for origin: ${origin}`));
+        callback(null, false);
       }
     },
     credentials: true,
