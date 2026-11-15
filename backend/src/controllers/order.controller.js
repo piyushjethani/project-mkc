@@ -47,7 +47,7 @@ export const createOrder = async (req, res, next) => {
 
     const standardCharge = Number(settings?.standardShippingCharge) || 250;
     const freeThreshold = Number(settings?.freeShippingThreshold) || 25000;
-    const whatsappBoutiqueNumber = settings?.whatsappNumber || '+91 98200 12345';
+    const whatsappBoutiqueNumber = settings?.whatsappNumber || '+91 98293 56967';
 
     // Execute atomic transaction
     const transactionResult = await prisma.$transaction(async (tx) => {
