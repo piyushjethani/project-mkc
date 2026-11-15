@@ -59,11 +59,20 @@ app.use(cookieParser());
 app.use('/api', apiLimiter);
 
 // Root Welcome Endpoint
-app.get('/', (req, res) => {
+app.get('/', async (req, res) => {
+  let dbStatus = 'Disconnected';
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    dbStatus = 'Database successfully connected to MySQL 8 (muskancollection)';
+  } catch (err) {
+    dbStatus = `Database connection error: ${err.message}`;
+  }
+
   return sendSuccess(res, {
     message: 'MUSKAN COLLECTION Backend API is running',
     data: {
       status: 'UP',
+      database: dbStatus,
       health: '/api/health',
       docs: 'Luxury Indian ethnic & bridal boutique REST API',
       time: new Date().toISOString(),
@@ -83,7 +92,7 @@ app.get('/api/health', async (req, res, next) => {
       message: 'MUSKAN COLLECTION API is fully operational',
       data: {
         status: 'UP',
-        database: 'Connected (MySQL 8)',
+        database: 'Database successfully connected to MySQL 8 (muskancollection)',
         seedCounts: {
           products: productCount,
           categories: categoryCount,
@@ -110,11 +119,25 @@ app.use(notFoundHandler);
 // Centralized Error Handler
 app.use(errorHandler);
 
+// Server bootstrap with explicit database connection verification
+export const startServer = async () => {
+  try {
+    await prisma.$connect();
+    console.log('✓ [Database] Database successfully connected to MySQL 8 (muskancollection)');
+  } catch (dbError) {
+    console.error('✗ [Database Error] Could not connect to MySQL database:', dbError.message);
+  }
+
+  const server = app.listen(PORT, () => {
+    console.log(`✓ [Backend] MUSKAN COLLECTION server active at http://localhost:${PORT}`);
+  });
+
+  return server;
+};
+
 // Only listen if not running in a test suite
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, () => {
-    console.log(`[Backend] MUSKAN COLLECTION server active at http://localhost:${PORT}`);
-  });
+  startServer();
 }
 
 export default app;
