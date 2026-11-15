@@ -36,6 +36,8 @@ export const orderLimiter = rateLimit({
   },
 });
 
+export const enquiryLimiter = orderLimiter;
+
 // Coupon Validation & Track Order Limiter
 export const lookupLimiter = rateLimit({
   windowMs: 10 * 60 * 1000, // 10 minutes

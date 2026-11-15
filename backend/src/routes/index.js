@@ -12,19 +12,27 @@ import {
   adminColorRouter,
   adminSizeRouter,
 } from './meta.routes.js';
-import bannerRoutes from './banner.routes.js';
-import { festivalRouter, occasionRouter } from './curation.routes.js';
-import videoRoutes from './video.routes.js';
+import bannerRoutes, { adminBannerRouter } from './banner.routes.js';
+import {
+  festivalRouter,
+  occasionRouter,
+  adminFestivalRouter,
+  adminOccasionRouter,
+} from './curation.routes.js';
+import videoRoutes, { adminVideoRouter } from './video.routes.js';
 import productRoutes, {
   adminProductRouter,
   adminInventoryRouter,
 } from './product.routes.js';
 import deliveryRoutes from './delivery.routes.js';
-import orderRoutes from './order.routes.js';
-import couponRoutes from './coupon.routes.js';
+import orderRoutes, { adminOrderRouter } from './order.routes.js';
+import couponRoutes, { adminCouponRouter } from './coupon.routes.js';
 import cartRoutes from './cart.routes.js';
 import adminDashboardRouter from './dashboard.routes.js';
 import adminMediaRouter from './media.routes.js';
+import customerRoutes from './customer.routes.js';
+import enquiryRoutes, { adminEnquiryRouter } from './enquiry.routes.js';
+import reviewRoutes, { adminReviewRouter } from './review.routes.js';
 
 const router = Router();
 
@@ -44,6 +52,8 @@ router.use('/delivery', deliveryRoutes);
 router.use('/orders', orderRoutes);
 router.use('/coupons', couponRoutes);
 router.use('/cart', cartRoutes);
+router.use('/enquiries', enquiryRoutes);
+router.use('/reviews', reviewRoutes);
 
 // Admin Protected Routes
 router.use('/admin/dashboard', adminDashboardRouter);
@@ -55,5 +65,14 @@ router.use('/admin/sizes', adminSizeRouter);
 router.use('/admin/products', adminProductRouter);
 router.use('/admin/inventory', adminInventoryRouter);
 router.use('/admin/media', adminMediaRouter);
+router.use('/admin/orders', adminOrderRouter);
+router.use('/admin/customers', customerRoutes);
+router.use('/admin/enquiries', adminEnquiryRouter);
+router.use('/admin/coupons', adminCouponRouter);
+router.use('/admin/banners', adminBannerRouter);
+router.use('/admin/videos', adminVideoRouter);
+router.use('/admin/festivals', adminFestivalRouter);
+router.use('/admin/occasions', adminOccasionRouter);
+router.use('/admin/reviews', adminReviewRouter);
 
 export default router;

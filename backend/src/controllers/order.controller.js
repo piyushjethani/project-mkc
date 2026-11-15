@@ -352,3 +352,327 @@ export const trackOrder = async (req, res, next) => {
     next(error);
   }
 };
+
+// =========================================================================
+// ADMIN CONTROLLERS: ORDER MANAGEMENT & STATUS TRANSITIONS
+// =========================================================================
+
+/**
+ * GET /api/admin/orders
+ * Admin: Paginated and filterable list of all boutique orders
+ */
+export const getAdminOrders = async (req, res, next) => {
+  try {
+    const { page = 1, limit = 10, status, search, sort = 'newest' } = req.query;
+
+    const take = Math.min(parseInt(limit, 10) || 10, 50);
+    const currentPage = Math.max(parseInt(page, 10) || 1, 1);
+    const skip = (currentPage - 1) * take;
+
+    const where = {};
+
+    if (status) {
+      where.status = status;
+    }
+
+    if (search) {
+      const q = search.trim();
+      where.OR = [
+        { orderNumber: { contains: q } },
+        { customerName: { contains: q } },
+        { customerPhone: { contains: q } },
+      ];
+    }
+
+    let orderBy = { createdAt: 'desc' };
+    if (sort === 'oldest') orderBy = { createdAt: 'asc' };
+    if (sort === 'total_desc') orderBy = { total: 'desc' };
+    if (sort === 'total_asc') orderBy = { total: 'asc' };
+
+    const [total, orders] = await Promise.all([
+      prisma.order.count({ where }),
+      prisma.order.findMany({
+        where,
+        take,
+        skip,
+        orderBy,
+        include: {
+          items: {
+            select: {
+              id: true,
+              productName: true,
+              productSku: true,
+              sizeName: true,
+              colorName: true,
+              productImage: true,
+              quantity: true,
+              unitPrice: true,
+              subtotal: true,
+            },
+          },
+          statusHistory: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { status: true, notes: true, createdAt: true },
+          },
+        },
+      }),
+    ]);
+
+    const formattedOrders = orders.map((o) => ({
+      id: o.id,
+      orderNumber: o.orderNumber,
+      customerName: o.customerName,
+      customerPhone: o.customerPhone,
+      city: o.city,
+      state: o.state,
+      pincode: o.pincode,
+      status: o.status,
+      total: Number(o.total),
+      subtotal: Number(o.subtotal),
+      discountAmount: Number(o.discountAmount),
+      deliveryCharge: Number(o.deliveryCharge),
+      itemsCount: o.items.length,
+      items: o.items.map((i) => ({
+        ...i,
+        unitPrice: Number(i.unitPrice),
+        subtotal: Number(i.subtotal),
+      })),
+      latestStatusNote: o.statusHistory?.[0]?.notes || null,
+      courier: o.courier,
+      trackingNumber: o.trackingNumber,
+      createdAt: o.createdAt,
+    }));
+
+    return sendSuccess(res, {
+      message: 'Admin orders retrieved successfully.',
+      data: formattedOrders,
+      meta: {
+        total,
+        page: currentPage,
+        limit: take,
+        totalPages: Math.ceil(total / take) || 1,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/admin/orders/:id
+ * Admin: Get complete order details with history, items, and internal notes
+ */
+export const getAdminOrderById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const order = await prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: true,
+        customer: true,
+        coupon: true,
+        statusHistory: {
+          orderBy: { createdAt: 'desc' },
+          include: {
+            admin: {
+              select: { id: true, name: true, email: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      return sendError(res, { message: 'Order not found.', statusCode: 404 });
+    }
+
+    return sendSuccess(res, {
+      message: 'Order retrieved successfully.',
+      data: {
+        ...order,
+        total: Number(order.total),
+        subtotal: Number(order.subtotal),
+        discountAmount: Number(order.discountAmount),
+        deliveryCharge: Number(order.deliveryCharge),
+        items: order.items.map((i) => ({
+          ...i,
+          unitPrice: Number(i.unitPrice),
+          subtotal: Number(i.subtotal),
+        })),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PATCH /api/admin/orders/:id/status
+ * Admin: Update order status, log history, and restore stock on CANCELLED
+ */
+export const updateOrderStatus = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { status, notes } = req.body;
+
+    const validStatuses = ['NEW', 'CONFIRMED', 'PROCESSING', 'DISPATCHED', 'DELIVERED', 'CANCELLED'];
+    if (!validStatuses.includes(status)) {
+      return sendError(res, {
+        message: `Invalid status: ${status}. Must be one of: ${validStatuses.join(', ')}`,
+        statusCode: 400,
+      });
+    }
+
+    const order = await prisma.order.findUnique({
+      where: { id },
+      include: { items: true },
+    });
+
+    if (!order) {
+      return sendError(res, { message: 'Order not found.', statusCode: 404 });
+    }
+
+    const previousStatus = order.status;
+
+    const updatedOrder = await prisma.$transaction(async (tx) => {
+      // 1. If transitioning to CANCELLED and was not already cancelled, restore inventory
+      if (status === 'CANCELLED' && previousStatus !== 'CANCELLED') {
+        for (const item of order.items) {
+          if (item.variantId) {
+            await tx.productVariant.update({
+              where: { id: item.variantId },
+              data: { stock: { increment: item.quantity } },
+            });
+          }
+          if (item.productId) {
+            await tx.product.update({
+              where: { id: item.productId },
+              data: { soldCount: { decrement: item.quantity } },
+            });
+          }
+        }
+      }
+
+      // 2. If transitioning FROM CANCELLED back to active, decrement inventory again
+      if (previousStatus === 'CANCELLED' && status !== 'CANCELLED') {
+        for (const item of order.items) {
+          if (item.variantId) {
+            await tx.productVariant.update({
+              where: { id: item.variantId },
+              data: { stock: { decrement: item.quantity } },
+            });
+          }
+          if (item.productId) {
+            await tx.product.update({
+              where: { id: item.productId },
+              data: { soldCount: { increment: item.quantity } },
+            });
+          }
+        }
+      }
+
+      // 3. Update Order status
+      const updated = await tx.order.update({
+        where: { id },
+        data: { status },
+      });
+
+      // 4. Log in OrderStatusHistory
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: id,
+          status,
+          notes: notes?.trim() || `Status updated from ${previousStatus} to ${status} by admin.`,
+          adminId: req.admin?.id || null,
+        },
+      });
+
+      return updated;
+    });
+
+    return sendSuccess(res, {
+      message: `Order status updated to ${status}.`,
+      data: updatedOrder,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PATCH /api/admin/orders/:id/tracking
+ * Admin: Update courier partner, tracking number, and tracking portal URL
+ */
+export const updateOrderTracking = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { courier, trackingNumber, trackingUrl } = req.body;
+
+    const order = await prisma.order.findUnique({
+      where: { id },
+    });
+
+    if (!order) {
+      return sendError(res, { message: 'Order not found.', statusCode: 404 });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const resOrder = await tx.order.update({
+        where: { id },
+        data: {
+          courier: courier?.trim() || null,
+          trackingNumber: trackingNumber?.trim() || null,
+          status:
+            order.status === 'NEW' || order.status === 'CONFIRMED' || order.status === 'PROCESSING'
+              ? 'DISPATCHED'
+              : order.status,
+        },
+      });
+
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: id,
+          status: resOrder.status,
+          notes: `Tracking details updated: ${courier || 'Express Courier'} (${trackingNumber || 'No AWB'})${
+            trackingUrl ? ` · Portal: ${trackingUrl}` : ''
+          }.`,
+          adminId: req.admin?.id || null,
+        },
+      });
+
+      return resOrder;
+    });
+
+    return sendSuccess(res, {
+      message: 'Tracking details updated successfully.',
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PATCH /api/admin/orders/:id/notes
+ * Admin: Update internal boutique notes
+ */
+export const updateOrderNotes = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { internalNotes } = req.body;
+
+    const updated = await prisma.order.update({
+      where: { id },
+      data: { internalNotes: internalNotes || null },
+    });
+
+    return sendSuccess(res, {
+      message: 'Internal notes saved successfully.',
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

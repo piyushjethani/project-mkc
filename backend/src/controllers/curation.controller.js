@@ -119,3 +119,149 @@ export const getOccasionBySlug = async (req, res, next) => {
     next(error);
   }
 };
+
+// =========================================================================
+// ADMIN CONTROLLERS: FESTIVALS & OCCASIONS CRUD
+// =========================================================================
+
+export const getAdminFestivals = async (req, res, next) => {
+  try {
+    const festivals = await prisma.festival.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: { _count: { select: { products: true } } },
+    });
+    return sendSuccess(res, { data: festivals });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createAdminFestival = async (req, res, next) => {
+  try {
+    const { name, slug, banner, description, startDate, endDate, isActive = true } = req.body;
+    if (!name) return sendError(res, { message: 'Festival name is required.', statusCode: 400 });
+
+    const festivalSlug = slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
+
+    const festival = await prisma.festival.create({
+      data: {
+        name: name.trim(),
+        slug: festivalSlug,
+        banner: banner || null,
+        description: description || null,
+        startDate: startDate ? new Date(startDate) : null,
+        endDate: endDate ? new Date(endDate) : null,
+        isActive: Boolean(isActive),
+      },
+    });
+
+    return sendSuccess(res, { message: 'Festival created.', statusCode: 201, data: festival });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateAdminFestival = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { name, slug, banner, description, startDate, endDate, isActive } = req.body;
+
+    const updateData = {};
+    if (name !== undefined) updateData.name = name.trim();
+    if (slug !== undefined) updateData.slug = slug.trim();
+    if (banner !== undefined) updateData.banner = banner || null;
+    if (description !== undefined) updateData.description = description || null;
+    if (startDate !== undefined) updateData.startDate = startDate ? new Date(startDate) : null;
+    if (endDate !== undefined) updateData.endDate = endDate ? new Date(endDate) : null;
+    if (isActive !== undefined) updateData.isActive = Boolean(isActive);
+
+    const updated = await prisma.festival.update({
+      where: { id },
+      data: updateData,
+    });
+
+    return sendSuccess(res, { message: 'Festival updated.', data: updated });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteAdminFestival = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    await prisma.festival.delete({ where: { id } });
+    return sendSuccess(res, { message: 'Festival deleted.', data: null });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAdminOccasions = async (req, res, next) => {
+  try {
+    const occasions = await prisma.occasion.findMany({
+      orderBy: { displayOrder: 'asc' },
+      include: { _count: { select: { products: true } } },
+    });
+    return sendSuccess(res, { data: occasions });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createAdminOccasion = async (req, res, next) => {
+  try {
+    const { name, slug, description, image, displayOrder = 0, isActive = true } = req.body;
+    if (!name) return sendError(res, { message: 'Occasion name is required.', statusCode: 400 });
+
+    const occasionSlug = slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
+
+    const occasion = await prisma.occasion.create({
+      data: {
+        name: name.trim(),
+        slug: occasionSlug,
+        description: description || null,
+        image: image || null,
+        displayOrder: parseInt(displayOrder, 10) || 0,
+        isActive: Boolean(isActive),
+      },
+    });
+
+    return sendSuccess(res, { message: 'Occasion created.', statusCode: 201, data: occasion });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateAdminOccasion = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { name, slug, description, image, displayOrder, isActive } = req.body;
+
+    const updateData = {};
+    if (name !== undefined) updateData.name = name.trim();
+    if (slug !== undefined) updateData.slug = slug.trim();
+    if (description !== undefined) updateData.description = description || null;
+    if (image !== undefined) updateData.image = image || null;
+    if (displayOrder !== undefined) updateData.displayOrder = parseInt(displayOrder, 10) || 0;
+    if (isActive !== undefined) updateData.isActive = Boolean(isActive);
+
+    const updated = await prisma.occasion.update({
+      where: { id },
+      data: updateData,
+    });
+
+    return sendSuccess(res, { message: 'Occasion updated.', data: updated });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteAdminOccasion = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    await prisma.occasion.delete({ where: { id } });
+    return sendSuccess(res, { message: 'Occasion deleted.', data: null });
+  } catch (error) {
+    next(error);
+  }
+};

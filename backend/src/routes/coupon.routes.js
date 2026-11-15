@@ -1,10 +1,25 @@
 import { Router } from 'express';
-import { validateCoupon } from '../controllers/coupon.controller.js';
-import { lookupLimiter } from '../middleware/rateLimiter.js';
-import { validate } from '../middleware/validate.js';
-import { validateCouponSchema } from '../validators/order.validator.js';
+import {
+  validateCoupon,
+  getAdminCoupons,
+  createAdminCoupon,
+  updateAdminCoupon,
+  deleteAdminCoupon,
+} from '../controllers/coupon.controller.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
-router.post('/validate', lookupLimiter, validate(validateCouponSchema), validateCoupon);
+
+// Public Coupon Validation
+router.post('/validate', validateCoupon);
+
+// Admin Protected Coupon Routes
+export const adminCouponRouter = Router();
+adminCouponRouter.use(requireAuth);
+
+adminCouponRouter.get('/', getAdminCoupons);
+adminCouponRouter.post('/', createAdminCoupon);
+adminCouponRouter.put('/:id', updateAdminCoupon);
+adminCouponRouter.delete('/:id', deleteAdminCoupon);
 
 export default router;

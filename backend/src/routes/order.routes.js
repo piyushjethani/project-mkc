@@ -1,12 +1,32 @@
 import { Router } from 'express';
-import { createOrder, trackOrder } from '../controllers/order.controller.js';
+import {
+  createOrder,
+  trackOrder,
+  getAdminOrders,
+  getAdminOrderById,
+  updateOrderStatus,
+  updateOrderTracking,
+  updateOrderNotes,
+} from '../controllers/order.controller.js';
 import { orderLimiter, lookupLimiter } from '../middleware/rateLimiter.js';
 import { validate } from '../middleware/validate.js';
 import { createOrderSchema } from '../validators/order.validator.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
+// Public Routes
 router.post('/', orderLimiter, validate(createOrderSchema), createOrder);
 router.get('/track', lookupLimiter, trackOrder);
+
+// Admin Protected Order Routes
+export const adminOrderRouter = Router();
+adminOrderRouter.use(requireAuth);
+
+adminOrderRouter.get('/', getAdminOrders);
+adminOrderRouter.get('/:id', getAdminOrderById);
+adminOrderRouter.patch('/:id/status', updateOrderStatus);
+adminOrderRouter.patch('/:id/tracking', updateOrderTracking);
+adminOrderRouter.patch('/:id/notes', updateOrderNotes);
 
 export default router;
