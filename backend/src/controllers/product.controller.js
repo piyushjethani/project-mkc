@@ -38,7 +38,12 @@ export const getProducts = async (req, res, next) => {
 
     // Category & Subcategory filter
     if (category) {
-      where.category = { slug: category };
+      const catList = category.split(',').map((c) => c.trim()).filter(Boolean);
+      if (catList.length > 1) {
+        where.category = { slug: { in: catList } };
+      } else if (catList.length === 1) {
+        where.category = { slug: catList[0] };
+      }
     }
     if (subcategory) {
       where.subcategory = { slug: subcategory };
