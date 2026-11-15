@@ -17,8 +17,10 @@ export const getBanners = async (req, res, next) => {
           { startsAt: { lte: now }, endsAt: null },
         ],
       },
-      orderBy: { displayOrder: 'asc' },
+      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
     });
+
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
 
     return sendSuccess(res, {
       message: 'Banners retrieved successfully.',

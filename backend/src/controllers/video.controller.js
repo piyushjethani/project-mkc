@@ -9,7 +9,7 @@ export const getVideos = async (req, res, next) => {
   try {
     const videos = await prisma.video.findMany({
       where: { isActive: true },
-      orderBy: { displayOrder: 'asc' },
+      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
       include: {
         product: {
           select: {
@@ -25,6 +25,8 @@ export const getVideos = async (req, res, next) => {
         },
       },
     });
+
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
 
     return sendSuccess(res, {
       message: 'Showcase videos retrieved successfully.',
