@@ -38,6 +38,7 @@ const router = Router();
 
 // Public Routes
 router.use('/auth', authRoutes);
+router.use('/admin/auth', authRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/categories', categoryRoutes);
 router.use('/subcategories', subcategoryRouter);

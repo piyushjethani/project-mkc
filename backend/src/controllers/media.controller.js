@@ -78,6 +78,7 @@ export const uploadMediaDirect = async (req, res, next) => {
           width: cldResult.width,
           height: cldResult.height,
           id: media.id,
+          provider: 'cloudinary',
         },
       });
     } catch (cldError) {
@@ -108,12 +109,14 @@ export const uploadMediaDirect = async (req, res, next) => {
       });
 
       return sendSuccess(res, {
-        message: 'Media asset uploaded successfully.',
+        message: 'Media asset uploaded to local fallback storage.',
         statusCode: 201,
         data: {
           url: fileUrl,
           publicId: `local_${filename}`,
           id: media.id,
+          provider: 'local',
+          warning: `Cloudinary rejected upload: ${cldError.message}. File saved locally. Check CLOUDINARY_CLOUD_NAME in .env.`,
         },
       });
     }

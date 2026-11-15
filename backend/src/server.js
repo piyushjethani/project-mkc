@@ -58,6 +58,19 @@ app.use(cookieParser());
 // Apply global rate limiting to all /api routes
 app.use('/api', apiLimiter);
 
+// Root Welcome Endpoint
+app.get('/', (req, res) => {
+  return sendSuccess(res, {
+    message: 'MUSKAN COLLECTION Backend API is running',
+    data: {
+      status: 'UP',
+      health: '/api/health',
+      docs: 'Luxury Indian ethnic & bridal boutique REST API',
+      time: new Date().toISOString(),
+    },
+  });
+});
+
 // Comprehensive Health Check endpoint
 app.get('/api/health', async (req, res, next) => {
   try {
