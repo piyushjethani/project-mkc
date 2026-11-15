@@ -15,11 +15,16 @@ import {
 import bannerRoutes from './banner.routes.js';
 import { festivalRouter, occasionRouter } from './curation.routes.js';
 import videoRoutes from './video.routes.js';
-import productRoutes from './product.routes.js';
+import productRoutes, {
+  adminProductRouter,
+  adminInventoryRouter,
+} from './product.routes.js';
 import deliveryRoutes from './delivery.routes.js';
 import orderRoutes from './order.routes.js';
 import couponRoutes from './coupon.routes.js';
 import cartRoutes from './cart.routes.js';
+import adminDashboardRouter from './dashboard.routes.js';
+import adminMediaRouter from './media.routes.js';
 
 const router = Router();
 
@@ -41,10 +46,14 @@ router.use('/coupons', couponRoutes);
 router.use('/cart', cartRoutes);
 
 // Admin Protected Routes
+router.use('/admin/dashboard', adminDashboardRouter);
 router.use('/admin/settings', adminSettingsRouter);
 router.use('/admin/categories', adminCategoryRouter);
 router.use('/admin/subcategories', adminSubcategoryRouter);
 router.use('/admin/colors', adminColorRouter);
 router.use('/admin/sizes', adminSizeRouter);
+router.use('/admin/products', adminProductRouter);
+router.use('/admin/inventory', adminInventoryRouter);
+router.use('/admin/media', adminMediaRouter);
 
 export default router;

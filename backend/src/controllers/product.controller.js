@@ -441,3 +441,518 @@ export const getProductBySlug = async (req, res, next) => {
     next(error);
   }
 };
+
+// =========================================================================
+// ADMIN CONTROLLERS: PRODUCT & INVENTORY MANAGEMENT
+// =========================================================================
+
+/**
+ * GET /api/admin/products
+ * Admin: Filterable and paginated product list with stock sums and full statuses
+ */
+export const getAdminProducts = async (req, res, next) => {
+  try {
+    const {
+      page = 1,
+      limit = 10,
+      search,
+      category,
+      status,
+      sort = 'newest',
+    } = req.query;
+
+    const take = Math.min(parseInt(limit, 10) || 10, 50);
+    const currentPage = Math.max(parseInt(page, 10) || 1, 1);
+    const skip = (currentPage - 1) * take;
+
+    const where = {
+      deletedAt: null,
+    };
+
+    if (search) {
+      where.OR = [
+        { name: { contains: search.trim() } },
+        { sku: { contains: search.trim() } },
+      ];
+    }
+
+    if (category) {
+      where.categoryId = category;
+    }
+
+    if (status) {
+      where.status = status;
+    }
+
+    let orderBy = { createdAt: 'desc' };
+    if (sort === 'oldest') orderBy = { createdAt: 'asc' };
+    if (sort === 'price_asc') orderBy = { basePrice: 'asc' };
+    if (sort === 'price_desc') orderBy = { basePrice: 'desc' };
+    if (sort === 'popular') orderBy = { soldCount: 'desc' };
+
+    const [total, products] = await Promise.all([
+      prisma.product.count({ where }),
+      prisma.product.findMany({
+        where,
+        take,
+        skip,
+        orderBy,
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
+          subcategory: { select: { id: true, name: true, slug: true } },
+          images: {
+            orderBy: [{ isPrimary: 'desc' }, { displayOrder: 'asc' }],
+            take: 2,
+            select: { id: true, url: true, isPrimary: true },
+          },
+          variants: {
+            select: {
+              id: true,
+              sku: true,
+              stock: true,
+              priceOverride: true,
+              color: { select: { id: true, name: true, hex: true } },
+              size: { select: { id: true, name: true } },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const formattedProducts = products.map((p) => {
+      const totalStock = p.variants.reduce((sum, v) => sum + (v.stock || 0), 0);
+      const primaryImage = p.images.find((img) => img.isPrimary)?.url || p.images[0]?.url || '/logo/logo.png';
+
+      return {
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        sku: p.sku,
+        category: p.category,
+        subcategory: p.subcategory,
+        basePrice: Number(p.basePrice),
+        discountType: p.discountType,
+        discountValue: Number(p.discountValue),
+        status: p.status,
+        isNew: p.isNewArrival,
+        isNewArrival: p.isNewArrival,
+        isTrending: p.isTrending,
+        isFeatured: p.isFeatured,
+        soldCount: p.soldCount,
+        viewCount: p.viewCount,
+        totalStock,
+        variantsCount: p.variants.length,
+        primaryImage,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+      };
+    });
+
+    return sendSuccess(res, {
+      message: 'Admin products retrieved successfully.',
+      data: formattedProducts,
+      meta: {
+        total,
+        page: currentPage,
+        limit: take,
+        totalPages: Math.ceil(total / take) || 1,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/admin/products/:id
+ * Admin: Get complete product details for edit view
+ */
+export const getAdminProductById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const product = await prisma.product.findUnique({
+      where: { id },
+      include: {
+        category: true,
+        subcategory: true,
+        images: {
+          orderBy: [{ isPrimary: 'desc' }, { displayOrder: 'asc' }],
+          include: { color: true },
+        },
+        videos: {
+          orderBy: { displayOrder: 'asc' },
+        },
+        variants: {
+          include: {
+            color: true,
+            size: true,
+          },
+        },
+        festivals: {
+          include: { festival: true },
+        },
+        occasions: {
+          include: { occasion: true },
+        },
+      },
+    });
+
+    if (!product || product.deletedAt) {
+      return sendError(res, { message: 'Product not found.', statusCode: 404 });
+    }
+
+    return sendSuccess(res, {
+      message: 'Product retrieved successfully.',
+      data: {
+        ...product,
+        basePrice: Number(product.basePrice),
+        discountValue: Number(product.discountValue),
+        variants: product.variants.map((v) => ({
+          ...v,
+          priceOverride: v.priceOverride ? Number(v.priceOverride) : null,
+        })),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/admin/products
+ * Admin: Create a product atomically with variants, images, and relations
+ */
+export const createAdminProduct = async (req, res, next) => {
+  try {
+    const {
+      name,
+      slug: customSlug,
+      sku,
+      categoryId,
+      subcategoryId,
+      shortDescription,
+      description,
+      fabric,
+      embroidery,
+      careInstructions,
+      basePrice,
+      discountType = 'NONE',
+      discountValue = 0,
+      status = 'PUBLISHED',
+      isNew = false,
+      isNewArrival = false,
+      isTrending = false,
+      isFeatured = false,
+      images = [],
+      variants = [],
+      occasionIds = [],
+      festivalIds = [],
+    } = req.body;
+
+    if (!name || !sku || !categoryId || basePrice === undefined) {
+      return sendError(res, {
+        message: 'Name, SKU, Category, and Base Price are required.',
+        statusCode: 400,
+      });
+    }
+
+    const slug = (
+      customSlug ||
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '')
+    ) + (customSlug ? '' : `-${Date.now().toString().slice(-4)}`);
+
+    const result = await prisma.$transaction(async (tx) => {
+      // 1. Create base product
+      const product = await tx.product.create({
+        data: {
+          name: name.trim(),
+          slug,
+          sku: sku.trim().toUpperCase(),
+          categoryId,
+          subcategoryId: subcategoryId || null,
+          shortDescription: shortDescription || null,
+          description: description || null,
+          fabric: fabric || null,
+          embroidery: embroidery || null,
+          careInstructions: careInstructions || null,
+          basePrice: parseFloat(basePrice),
+          discountType,
+          discountValue: parseFloat(discountValue) || 0,
+          status,
+          isNewArrival: Boolean(isNew || isNewArrival),
+          isTrending: Boolean(isTrending),
+          isFeatured: Boolean(isFeatured),
+        },
+      });
+
+      // 2. Create images if provided
+      if (images && images.length > 0) {
+        await tx.productImage.createMany({
+          data: images.map((img, idx) => ({
+            productId: product.id,
+            url: img.url,
+            altText: img.altText || `${name} view`,
+            colorId: img.colorId || null,
+            isPrimary: img.isPrimary !== undefined ? Boolean(img.isPrimary) : idx === 0,
+            displayOrder: img.displayOrder !== undefined ? parseInt(img.displayOrder, 10) : idx,
+          })),
+        });
+      }
+
+      // 3. Create variants if provided
+      if (variants && variants.length > 0) {
+        await tx.productVariant.createMany({
+          data: variants.map((v, idx) => ({
+            productId: product.id,
+            sku: v.sku || `${product.sku}-${idx + 1}`,
+            colorId: v.colorId || null,
+            sizeId: v.sizeId || null,
+            stock: parseInt(v.stock, 10) || 0,
+            priceOverride: v.priceOverride ? parseFloat(v.priceOverride) : null,
+          })),
+        });
+      }
+
+      // 4. Link occasions
+      if (occasionIds && occasionIds.length > 0) {
+        await tx.productOccasion.createMany({
+          data: occasionIds.map((occId) => ({
+            productId: product.id,
+            occasionId: occId,
+          })),
+        });
+      }
+
+      // 5. Link festivals
+      if (festivalIds && festivalIds.length > 0) {
+        await tx.productFestival.createMany({
+          data: festivalIds.map((festId) => ({
+            productId: product.id,
+            festivalId: festId,
+          })),
+        });
+      }
+
+      return product;
+    });
+
+    return sendSuccess(res, {
+      message: 'Product created successfully.',
+      statusCode: 201,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PUT /api/admin/products/:id
+ * Admin: Update a product and sync its variants, images, and relations atomically
+ */
+export const updateAdminProduct = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const {
+      name,
+      slug,
+      sku,
+      categoryId,
+      subcategoryId,
+      shortDescription,
+      description,
+      fabric,
+      embroidery,
+      careInstructions,
+      basePrice,
+      discountType,
+      discountValue,
+      status,
+      isNew,
+      isNewArrival,
+      isTrending,
+      isFeatured,
+      images,
+      variants,
+      occasionIds,
+      festivalIds,
+    } = req.body;
+
+    const existing = await prisma.product.findUnique({
+      where: { id },
+    });
+
+    if (!existing || existing.deletedAt) {
+      return sendError(res, { message: 'Product not found.', statusCode: 404 });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      // 1. Update basic product fields
+      const updateData = {};
+      if (name !== undefined) updateData.name = name.trim();
+      if (slug !== undefined) updateData.slug = slug.trim();
+      if (sku !== undefined) updateData.sku = sku.trim().toUpperCase();
+      if (categoryId !== undefined) updateData.categoryId = categoryId;
+      if (subcategoryId !== undefined) updateData.subcategoryId = subcategoryId || null;
+      if (shortDescription !== undefined) updateData.shortDescription = shortDescription;
+      if (description !== undefined) updateData.description = description;
+      if (fabric !== undefined) updateData.fabric = fabric;
+      if (embroidery !== undefined) updateData.embroidery = embroidery;
+      if (careInstructions !== undefined) updateData.careInstructions = careInstructions;
+      if (basePrice !== undefined) updateData.basePrice = parseFloat(basePrice);
+      if (discountType !== undefined) updateData.discountType = discountType;
+      if (discountValue !== undefined) updateData.discountValue = parseFloat(discountValue) || 0;
+      if (status !== undefined) updateData.status = status;
+      if (isNew !== undefined || isNewArrival !== undefined) {
+        updateData.isNewArrival = Boolean(isNew !== undefined ? isNew : isNewArrival);
+      }
+      if (isTrending !== undefined) updateData.isTrending = Boolean(isTrending);
+      if (isFeatured !== undefined) updateData.isFeatured = Boolean(isFeatured);
+
+      const product = await tx.product.update({
+        where: { id },
+        data: updateData,
+      });
+
+      // 2. Sync images if provided
+      if (images !== undefined && Array.isArray(images)) {
+        await tx.productImage.deleteMany({ where: { productId: id } });
+        if (images.length > 0) {
+          await tx.productImage.createMany({
+            data: images.map((img, idx) => ({
+              productId: id,
+              url: img.url,
+              altText: img.altText || `${product.name} image`,
+              colorId: img.colorId || null,
+              isPrimary: img.isPrimary !== undefined ? Boolean(img.isPrimary) : idx === 0,
+              displayOrder: img.displayOrder !== undefined ? parseInt(img.displayOrder, 10) : idx,
+            })),
+          });
+        }
+      }
+
+      // 3. Sync variants if provided
+      if (variants !== undefined && Array.isArray(variants)) {
+        await tx.productVariant.deleteMany({ where: { productId: id } });
+        if (variants.length > 0) {
+          await tx.productVariant.createMany({
+            data: variants.map((v, idx) => ({
+              productId: id,
+              sku: v.sku || `${product.sku}-${idx + 1}`,
+              colorId: v.colorId || null,
+              sizeId: v.sizeId || null,
+              stock: parseInt(v.stock, 10) || 0,
+              priceOverride: v.priceOverride ? parseFloat(v.priceOverride) : null,
+            })),
+          });
+        }
+      }
+
+      // 4. Sync occasions if provided
+      if (occasionIds !== undefined && Array.isArray(occasionIds)) {
+        await tx.productOccasion.deleteMany({ where: { productId: id } });
+        if (occasionIds.length > 0) {
+          await tx.productOccasion.createMany({
+            data: occasionIds.map((occId) => ({
+              productId: id,
+              occasionId: occId,
+            })),
+          });
+        }
+      }
+
+      // 5. Sync festivals if provided
+      if (festivalIds !== undefined && Array.isArray(festivalIds)) {
+        await tx.productFestival.deleteMany({ where: { productId: id } });
+        if (festivalIds.length > 0) {
+          await tx.productFestival.createMany({
+            data: festivalIds.map((festId) => ({
+              productId: id,
+              festivalId: festId,
+            })),
+          });
+        }
+      }
+
+      return product;
+    });
+
+    return sendSuccess(res, {
+      message: 'Product updated successfully.',
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * DELETE /api/admin/products/:id
+ * Admin: Soft delete product
+ */
+export const deleteAdminProduct = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const existing = await prisma.product.findUnique({
+      where: { id },
+    });
+
+    if (!existing || existing.deletedAt) {
+      return sendError(res, { message: 'Product not found.', statusCode: 404 });
+    }
+
+    await prisma.product.update({
+      where: { id },
+      data: {
+        deletedAt: new Date(),
+        status: 'DRAFT',
+      },
+    });
+
+    return sendSuccess(res, {
+      message: 'Product archived successfully.',
+      data: null,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PATCH /api/admin/inventory/:variantId
+ * Admin: Quick stock update for variant
+ */
+export const updateVariantStock = async (req, res, next) => {
+  try {
+    const { variantId } = req.params;
+    const { stock } = req.body;
+
+    if (stock === undefined || isNaN(stock)) {
+      return sendError(res, { message: 'Valid stock number is required.', statusCode: 400 });
+    }
+
+    const updated = await prisma.productVariant.update({
+      where: { id: variantId },
+      data: {
+        stock: parseInt(stock, 10),
+      },
+      include: {
+        product: { select: { id: true, name: true, sku: true } },
+        color: { select: { id: true, name: true } },
+        size: { select: { id: true, name: true } },
+      },
+    });
+
+    return sendSuccess(res, {
+      message: 'Variant stock updated successfully.',
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
