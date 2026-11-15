@@ -12,6 +12,10 @@ import {
   adminColorRouter,
   adminSizeRouter,
 } from './meta.routes.js';
+import bannerRoutes from './banner.routes.js';
+import { festivalRouter, occasionRouter } from './curation.routes.js';
+import videoRoutes from './video.routes.js';
+import productRoutes from './product.routes.js';
 
 const router = Router();
 
@@ -22,6 +26,11 @@ router.use('/categories', categoryRoutes);
 router.use('/subcategories', subcategoryRouter);
 router.use('/colors', colorRouter);
 router.use('/sizes', sizeRouter);
+router.use('/banners', bannerRoutes);
+router.use('/festivals', festivalRouter);
+router.use('/occasions', occasionRouter);
+router.use('/videos', videoRoutes);
+router.use('/products', productRoutes);
 
 // Admin Protected Routes
 router.use('/admin/settings', adminSettingsRouter);
