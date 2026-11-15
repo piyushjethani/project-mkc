@@ -12,7 +12,13 @@ export const getVideos = async (req, res, next) => {
       orderBy: { displayOrder: 'asc' },
       include: {
         product: {
-          select: { id: true, name: true, slug: true, basePrice: true },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            basePrice: true,
+            images: { where: { isPrimary: true }, take: 1 },
+          },
         },
         category: {
           select: { id: true, name: true, slug: true },
