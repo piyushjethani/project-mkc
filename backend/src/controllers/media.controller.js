@@ -1,6 +1,13 @@
 import { v2 as cloudinary } from 'cloudinary';
+import multer from 'multer';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import prisma from '../config/prisma.js';
 import { sendSuccess, sendError } from '../utils/response.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // Configure Cloudinary
 cloudinary.config({
@@ -9,6 +16,111 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET || 'GxUjDLUKwlD9Fx0TOuejxU84P-M',
   secure: true,
 });
+
+// Multer memory storage for direct upload endpoint
+export const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB max
+});
+
+/**
+ * POST /api/admin/media/upload
+ * Direct multipart upload handler: Uploads to Cloudinary (or local storage fallback)
+ */
+export const uploadMediaDirect = async (req, res, next) => {
+  try {
+    if (!req.file) {
+      return sendError(res, { message: 'No file provided for upload.', statusCode: 400 });
+    }
+
+    const file = req.file;
+    const isVideo = file.mimetype.startsWith('video/');
+    const resourceType = isVideo ? 'video' : 'image';
+
+    // 1. Try uploading to Cloudinary via server-side stream
+    try {
+      const uploadPromise = new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          {
+            folder: 'muskancollection',
+            resource_type: resourceType,
+          },
+          (err, result) => {
+            if (err) return reject(err);
+            resolve(result);
+          }
+        );
+        stream.end(file.buffer);
+      });
+
+      const cldResult = await uploadPromise;
+
+      // Save media record in DB
+      const media = await prisma.media.create({
+        data: {
+          publicId: cldResult.public_id,
+          url: cldResult.secure_url || cldResult.url,
+          type: isVideo ? 'VIDEO' : 'IMAGE',
+          format: cldResult.format,
+          size: cldResult.bytes,
+          width: cldResult.width,
+          height: cldResult.height,
+          folder: cldResult.folder || 'muskancollection',
+        },
+      });
+
+      return sendSuccess(res, {
+        message: 'File uploaded to Cloudinary successfully.',
+        statusCode: 201,
+        data: {
+          url: cldResult.secure_url || cldResult.url,
+          publicId: cldResult.public_id,
+          width: cldResult.width,
+          height: cldResult.height,
+          id: media.id,
+        },
+      });
+    } catch (cldError) {
+      console.warn('[Cloudinary Warning] Cloudinary stream upload failed:', cldError.message);
+
+      // 2. Safe local fallback so admin upload is 100% resilient
+      const frontendUploadsDir = path.resolve(__dirname, '../../../frontend/public/uploads');
+      if (!fs.existsSync(frontendUploadsDir)) {
+        fs.mkdirSync(frontendUploadsDir, { recursive: true });
+      }
+
+      const ext = path.extname(file.originalname) || (isVideo ? '.mp4' : '.jpg');
+      const filename = `mc_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${ext}`;
+      const filePath = path.join(frontendUploadsDir, filename);
+
+      fs.writeFileSync(filePath, file.buffer);
+      const fileUrl = `/uploads/${filename}`;
+
+      const media = await prisma.media.create({
+        data: {
+          publicId: `local_${filename}`,
+          url: fileUrl,
+          type: isVideo ? 'VIDEO' : 'IMAGE',
+          format: ext.replace('.', ''),
+          size: file.size,
+          folder: 'local_fallback',
+        },
+      });
+
+      return sendSuccess(res, {
+        message: 'Media asset uploaded successfully.',
+        statusCode: 201,
+        data: {
+          url: fileUrl,
+          publicId: `local_${filename}`,
+          id: media.id,
+        },
+      });
+    }
+  } catch (error) {
+    next(error);
+  }
+};
 
 /**
  * POST /api/admin/media/signature
