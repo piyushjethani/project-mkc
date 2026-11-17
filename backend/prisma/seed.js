@@ -89,6 +89,8 @@ async function main() {
     { name: 'Plum', hex: '#8E4585' },
     { name: 'Salmon Pink', hex: '#FA8072' },
     { name: 'Brown', hex: '#8B4513' },
+    { name: 'Teal Blue', hex: '#008080' },
+    { name: 'Olive', hex: '#556B2F' },
   ];
 
   const colors = {};
@@ -110,7 +112,11 @@ async function main() {
     { name: 'L', displayOrder: 4 },
     { name: 'XL', displayOrder: 5 },
     { name: 'XXL', displayOrder: 6 },
-    { name: 'Free Size', displayOrder: 7 },
+    { name: '2XL', displayOrder: 7 },
+    { name: '3XL', displayOrder: 8 },
+    { name: '4XL', displayOrder: 9 },
+    { name: '5XL', displayOrder: 10 },
+    { name: 'Free Size', displayOrder: 11 },
   ];
 
   const sizes = {};

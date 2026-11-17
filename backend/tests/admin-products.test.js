@@ -198,6 +198,39 @@ describe('Phase 6: Admin Dashboard, Media, Products & Inventory CRUD', () => {
       expect(res.body.data.isTrending).toBe(true);
     });
 
+    it('should enforce max 5 images and save 1 product video on update', async () => {
+      // Send 7 images (should be capped at 5) and 1 video
+      const res = await request(app)
+        .put(`/api/admin/products/${createdProductId}`)
+        .set('Cookie', adminCookie)
+        .send({
+          images: [
+            { url: 'https://images.unsplash.com/img1.jpg', isPrimary: true },
+            { url: 'https://images.unsplash.com/img2.jpg', isPrimary: false },
+            { url: 'https://images.unsplash.com/img3.jpg', isPrimary: false },
+            { url: 'https://images.unsplash.com/img4.jpg', isPrimary: false },
+            { url: 'https://images.unsplash.com/img5.jpg', isPrimary: false },
+            { url: 'https://images.unsplash.com/img6.jpg', isPrimary: false },
+            { url: 'https://images.unsplash.com/img7.jpg', isPrimary: false },
+          ],
+          videos: [
+            { url: 'https://assets.mixkit.co/videos/preview/mixkit-fashion-model-in-couture-41551-large.mp4', title: 'Runway Drape' },
+          ],
+        });
+
+      expect(res.status).toBe(200);
+
+      // Verify in DB
+      const inDb = await prisma.product.findUnique({
+        where: { id: createdProductId },
+        include: { images: true, videos: true },
+      });
+
+      expect(inDb.images.length).toBe(5); // Capped at max 5 images
+      expect(inDb.videos.length).toBe(1); // 1 video option saved
+      expect(inDb.videos[0].url).toContain('mixkit-fashion-model');
+    });
+
     it('should quick-update variant inventory stock via PATCH /api/admin/inventory/:variantId', async () => {
       const res = await request(app)
         .patch(`/api/admin/inventory/${createdVariantId}`)

@@ -650,6 +650,8 @@ export const createAdminProduct = async (req, res, next) => {
       isTrending = false,
       isFeatured = false,
       images = [],
+      videos = [],
+      videoUrl = null,
       variants = [],
       occasionIds = [],
       festivalIds = [],
@@ -694,10 +696,11 @@ export const createAdminProduct = async (req, res, next) => {
         },
       });
 
-      // 2. Create images if provided
-      if (images && images.length > 0) {
+      // 2. Create images if provided (Enforce max 5 images per product)
+      const safeImages = (Array.isArray(images) ? images : []).slice(0, 5);
+      if (safeImages.length > 0) {
         await tx.productImage.createMany({
-          data: images.map((img, idx) => ({
+          data: safeImages.map((img, idx) => ({
             productId: product.id,
             url: img.url,
             altText: img.altText || `${name} view`,
@@ -708,7 +711,36 @@ export const createAdminProduct = async (req, res, next) => {
         });
       }
 
-      // 3. Create variants if provided
+      // 3. Create product video if provided (Enforce max 1 video per product)
+      let videoRecords = [];
+      if (Array.isArray(videos) && videos.length > 0) {
+        const v = videos[0];
+        if (v && (typeof v === 'string' ? v.trim() : v.url?.trim())) {
+          videoRecords.push({
+            productId: product.id,
+            url: typeof v === 'string' ? v.trim() : v.url.trim(),
+            thumbnail: (typeof v === 'object' && v.thumbnail) || null,
+            title: (typeof v === 'object' && v.title) || `${name} Video`,
+            displayOrder: 0,
+          });
+        }
+      } else if (videoUrl && typeof videoUrl === 'string' && videoUrl.trim()) {
+        videoRecords.push({
+          productId: product.id,
+          url: videoUrl.trim(),
+          thumbnail: null,
+          title: `${name} Video`,
+          displayOrder: 0,
+        });
+      }
+
+      if (videoRecords.length > 0) {
+        await tx.productVideo.createMany({
+          data: videoRecords,
+        });
+      }
+
+      // 4. Create variants if provided
       if (variants && variants.length > 0) {
         await tx.productVariant.createMany({
           data: variants.map((v, idx) => ({
@@ -782,6 +814,8 @@ export const updateAdminProduct = async (req, res, next) => {
       isTrending,
       isFeatured,
       images,
+      videos,
+      videoUrl,
       variants,
       occasionIds,
       festivalIds,
@@ -823,12 +857,13 @@ export const updateAdminProduct = async (req, res, next) => {
         data: updateData,
       });
 
-      // 2. Sync images if provided
+      // 2. Sync images if provided (Enforce max 5 images per product)
       if (images !== undefined && Array.isArray(images)) {
+        const safeImages = images.slice(0, 5);
         await tx.productImage.deleteMany({ where: { productId: id } });
-        if (images.length > 0) {
+        if (safeImages.length > 0) {
           await tx.productImage.createMany({
-            data: images.map((img, idx) => ({
+            data: safeImages.map((img, idx) => ({
               productId: id,
               url: img.url,
               altText: img.altText || `${product.name} image`,
@@ -840,7 +875,39 @@ export const updateAdminProduct = async (req, res, next) => {
         }
       }
 
-      // 3. Sync variants if provided
+      // 3. Sync product video if provided (Enforce max 1 video per product)
+      if (videos !== undefined || videoUrl !== undefined) {
+        await tx.productVideo.deleteMany({ where: { productId: id } });
+        let videoRecords = [];
+        if (Array.isArray(videos) && videos.length > 0) {
+          const v = videos[0];
+          if (v && (typeof v === 'string' ? v.trim() : v.url?.trim())) {
+            videoRecords.push({
+              productId: id,
+              url: typeof v === 'string' ? v.trim() : v.url.trim(),
+              thumbnail: (typeof v === 'object' && v.thumbnail) || null,
+              title: (typeof v === 'object' && v.title) || `${product.name} Video`,
+              displayOrder: 0,
+            });
+          }
+        } else if (videoUrl && typeof videoUrl === 'string' && videoUrl.trim()) {
+          videoRecords.push({
+            productId: id,
+            url: videoUrl.trim(),
+            thumbnail: null,
+            title: `${product.name} Video`,
+            displayOrder: 0,
+          });
+        }
+
+        if (videoRecords.length > 0) {
+          await tx.productVideo.createMany({
+            data: videoRecords,
+          });
+        }
+      }
+
+      // 4. Sync variants if provided
       if (variants !== undefined && Array.isArray(variants)) {
         await tx.productVariant.deleteMany({ where: { productId: id } });
         if (variants.length > 0) {
