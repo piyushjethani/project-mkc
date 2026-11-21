@@ -13,6 +13,7 @@ import {
   adminSizeRouter,
 } from './meta.routes.js';
 import bannerRoutes, { adminBannerRouter } from './banner.routes.js';
+import celebrityLookRoutes, { adminCelebrityLookRouter } from './celebrity-look.routes.js';
 import {
   festivalRouter,
   occasionRouter,
@@ -46,6 +47,7 @@ router.use('/subcategories', subcategoryRouter);
 router.use('/colors', colorRouter);
 router.use('/sizes', sizeRouter);
 router.use('/banners', bannerRoutes);
+router.use('/celebrity-looks', celebrityLookRoutes);
 router.use('/festivals', festivalRouter);
 router.use('/occasions', occasionRouter);
 router.use('/videos', videoRoutes);
@@ -73,6 +75,7 @@ router.use('/admin/customers', customerRoutes);
 router.use('/admin/enquiries', adminEnquiryRouter);
 router.use('/admin/coupons', adminCouponRouter);
 router.use('/admin/banners', adminBannerRouter);
+router.use('/admin/celebrity-looks', adminCelebrityLookRouter);
 router.use('/admin/videos', adminVideoRouter);
 router.use('/admin/festivals', adminFestivalRouter);
 router.use('/admin/occasions', adminOccasionRouter);

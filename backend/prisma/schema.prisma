@@ -638,3 +638,20 @@ model Video {
   @@index([linkedProductId])
   @@index([linkedCategoryId])
 }
+
+model CelebrityLook {
+  id           String   @id @default(cuid())
+  celebrity    String
+  caption      String?  @db.Text
+  tag          String?
+  imageUrl     String   @db.VarChar(1000)
+  publicId     String?
+  displayOrder Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([displayOrder])
+  @@index([isActive])
+}
+

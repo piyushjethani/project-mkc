@@ -412,4 +412,73 @@ describe('Phase 7: Admin Management Modules (Orders, Customers, Enquiries, Coupo
       }
     });
   });
+
+  describe('Celebrity Looks (In MC) CRUD', () => {
+    let testLookId;
+
+    it('should create a celebrity look (POST /api/admin/celebrity-looks)', async () => {
+      const res = await request(app)
+        .post('/api/admin/celebrity-looks')
+        .set('Cookie', adminCookie)
+        .send({
+          celebrity: 'DEEPIKA PADUKONE',
+          caption: 'Royal Zardozi Velvet Ensemble',
+          tag: 'Couture Special',
+          imageUrl: 'https://images.unsplash.com/photo-1566737236500-c8ac43014a67',
+          displayOrder: 99,
+          isActive: true,
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.celebrity).toBe('DEEPIKA PADUKONE');
+      testLookId = res.body.data.id;
+    });
+
+    it('should list celebrity looks in public GET /api/celebrity-looks', async () => {
+      const res = await request(app).get('/api/celebrity-looks');
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(Array.isArray(res.body.data)).toBe(true);
+      expect(res.body.data.some((l) => l.id === testLookId)).toBe(true);
+    });
+
+    it('should list all celebrity looks in admin GET /api/admin/celebrity-looks', async () => {
+      const res = await request(app)
+        .get('/api/admin/celebrity-looks')
+        .set('Cookie', adminCookie);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.some((l) => l.id === testLookId)).toBe(true);
+    });
+
+    it('should update celebrity look (PUT /api/admin/celebrity-looks/:id)', async () => {
+      const res = await request(app)
+        .put(`/api/admin/celebrity-looks/${testLookId}`)
+        .set('Cookie', adminCookie)
+        .send({
+          caption: 'Updated Royal Zardozi Velvet Ensemble',
+          isActive: false,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.caption).toBe('Updated Royal Zardozi Velvet Ensemble');
+      expect(res.body.data.isActive).toBe(false);
+    });
+
+    it('should exclude inactive look from public GET /api/celebrity-looks', async () => {
+      const res = await request(app).get('/api/celebrity-looks');
+      expect(res.status).toBe(200);
+      expect(res.body.data.some((l) => l.id === testLookId)).toBe(false);
+    });
+
+    it('should delete celebrity look (DELETE /api/admin/celebrity-looks/:id)', async () => {
+      const res = await request(app)
+        .delete(`/api/admin/celebrity-looks/${testLookId}`)
+        .set('Cookie', adminCookie);
+
+      expect(res.status).toBe(200);
+    });
+  });
 });
