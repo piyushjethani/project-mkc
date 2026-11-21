@@ -458,6 +458,11 @@ model Order {
   couponCode      String?
   couponId        String?
   status          OrderStatus @default(NEW)
+  paymentMethod   String?     @default("ONLINE")
+  paymentStatus   String?     @default("PENDING")
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+  razorpaySignature String?
   internalNotes   String?     @db.Text
   courier         String?
   trackingNumber  String?

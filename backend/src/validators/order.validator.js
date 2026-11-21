@@ -11,6 +11,7 @@ export const createOrderSchema = {
     pincode: z.string().regex(/^\d{6}$/, 'PIN code must be exactly 6 digits').trim(),
     notes: z.string().max(500).nullable().optional(),
     couponCode: z.string().nullable().optional(),
+    paymentMethod: z.enum(['ONLINE', 'COD']).optional().default('ONLINE'),
     items: z.array(
       z.object({
         variantId: z.string().min(1, 'Variant ID is required'),

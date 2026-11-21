@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
+import crypto from 'crypto';
 import app from '../src/server.js';
 import prisma from '../src/config/prisma.js';
 
@@ -183,6 +184,76 @@ describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
       expect(res.status).toBe(404);
       expect(res.body.success).toBe(false);
       expect(res.body.message).toMatch(/Order not found/i);
+    });
+  });
+
+  describe('Razorpay Payment Gateway API (/api/payment)', () => {
+    it('GET /api/payment/config should return public Razorpay key and config', async () => {
+      const res = await request(app).get('/api/payment/config');
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.keyId).toBeDefined();
+      expect(res.body.data.currency).toBe('INR');
+      expect(res.body.data.name).toBe('MUSKAN COLLECTION');
+    });
+
+    it('POST /api/payment/verify should reject missing parameters', async () => {
+      const res = await request(app)
+        .post('/api/payment/verify')
+        .send({ orderNumber: createdOrderNumber });
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.message).toMatch(/Missing Razorpay verification parameters/i);
+    });
+
+    it('POST /api/payment/verify should reject invalid signature', async () => {
+      const res = await request(app)
+        .post('/api/payment/verify')
+        .send({
+          orderNumber: createdOrderNumber,
+          razorpayOrderId: 'order_fake_123',
+          razorpayPaymentId: 'pay_fake_456',
+          razorpaySignature: 'invalid_sha256_signature_hex',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.message).toMatch(/signature/i);
+    });
+
+    it('POST /api/payment/verify should accept valid HMAC signature and confirm order', async () => {
+      const testRzpOrderId = `order_test_${Date.now()}`;
+      const testRzpPaymentId = `pay_test_${Date.now()}`;
+      const secret = process.env.RAZORPAY_SECRET || 'U33635n0Cl4yeqONaAXMyEQc';
+
+      const validSignature = crypto
+        .createHmac('sha256', secret)
+        .update(`${testRzpOrderId}|${testRzpPaymentId}`)
+        .digest('hex');
+
+      const res = await request(app)
+        .post('/api/payment/verify')
+        .send({
+          orderNumber: createdOrderNumber,
+          razorpayOrderId: testRzpOrderId,
+          razorpayPaymentId: testRzpPaymentId,
+          razorpaySignature: validSignature,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.paymentStatus).toBe('PAID');
+      expect(res.body.data.status).toBe('CONFIRMED');
+
+      // Check DB order was actually updated
+      const updatedOrder = await prisma.order.findUnique({
+        where: { orderNumber: createdOrderNumber },
+      });
+      expect(updatedOrder.paymentStatus).toBe('PAID');
+      expect(updatedOrder.status).toBe('CONFIRMED');
+      expect(updatedOrder.razorpayPaymentId).toBe(testRzpPaymentId);
+      expect(updatedOrder.paymentMethod).toBe('ONLINE');
     });
   });
 });

@@ -33,6 +33,7 @@ import adminMediaRouter from './media.routes.js';
 import customerRoutes from './customer.routes.js';
 import enquiryRoutes, { adminEnquiryRouter } from './enquiry.routes.js';
 import reviewRoutes, { adminReviewRouter } from './review.routes.js';
+import paymentRoutes from './payment.routes.js';
 
 const router = Router();
 
@@ -55,6 +56,7 @@ router.use('/coupons', couponRoutes);
 router.use('/cart', cartRoutes);
 router.use('/enquiries', enquiryRoutes);
 router.use('/reviews', reviewRoutes);
+router.use('/payment', paymentRoutes);
 
 // Admin Protected Routes
 router.use('/admin/dashboard', adminDashboardRouter);

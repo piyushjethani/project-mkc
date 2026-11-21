@@ -3,6 +3,7 @@ import { calculateCouponDiscount } from '../services/coupon.service.js';
 import { sendOrderEmails } from '../services/email.service.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { createRazorpayOrder } from '../services/razorpay.service.js';
 
 /**
  * Generate human-friendly order number e.g. MC-2026-000105
@@ -30,6 +31,7 @@ export const createOrder = async (req, res, next) => {
       pincode,
       notes,
       couponCode,
+      paymentMethod = 'ONLINE',
       items,
     } = req.body;
 
@@ -191,6 +193,8 @@ export const createOrder = async (req, res, next) => {
           couponCode: couponRecord ? couponRecord.code : null,
           couponId: couponRecord ? couponRecord.id : null,
           status: 'NEW',
+          paymentMethod: paymentMethod === 'COD' ? 'COD' : 'ONLINE',
+          paymentStatus: paymentMethod === 'COD' ? 'COD_PENDING' : 'PENDING',
           internalNotes: 'Guest checkout order. Verification call/WhatsApp required.',
           items: {
             create: orderItemsData,
@@ -236,6 +240,38 @@ export const createOrder = async (req, res, next) => {
 
     const { order, items: savedItems } = transactionResult;
 
+    // If Online Payment, generate Razorpay Order Session
+    let razorpayData = null;
+    if (paymentMethod === 'ONLINE' && Number(order.total) > 0) {
+      try {
+        const rzpOrder = await createRazorpayOrder({
+          amount: Number(order.total),
+          receipt: order.orderNumber,
+          notes: {
+            orderNumber: order.orderNumber,
+            customerPhone: order.customerPhone,
+            customerName: order.customerName,
+          },
+        });
+
+        await prisma.order.update({
+          where: { id: order.id },
+          data: {
+            razorpayOrderId: rzpOrder.id,
+          },
+        });
+
+        razorpayData = {
+          orderId: rzpOrder.id,
+          amount: rzpOrder.amount,
+          currency: rzpOrder.currency,
+          keyId: process.env.RAZORPAY_KEY_ID || 'rzp_test_SdJwqPowTwbC86',
+        };
+      } catch (rzpErr) {
+        console.warn('[Razorpay Order Note]: Could not create Razorpay order session:', rzpErr.message);
+      }
+    }
+
     // Prefill WhatsApp confirmation link for customer
     const cleanBoutiquePhone = whatsappBoutiqueNumber.replace(/[^0-9]/g, '');
     const waText = `Hello Muskan Collection! I have just placed order *#${order.orderNumber}* for *₹${Number(order.total).toLocaleString('en-IN')}*. Please confirm my order.\nName: ${order.customerName}\nPhone: ${order.customerPhone}`;
@@ -258,6 +294,9 @@ export const createOrder = async (req, res, next) => {
         discountAmount: Number(order.discountAmount),
         deliveryCharge: Number(order.deliveryCharge),
         status: order.status,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus,
+        razorpay: razorpayData,
         whatsappConfirmationUrl,
         itemsCount: savedItems.length,
       },
