@@ -380,4 +380,36 @@ describe('Phase 7: Admin Management Modules (Orders, Customers, Enquiries, Coupo
       expect(res.status).toBe(200);
     });
   });
+
+  describe('Color Swatch Management (POST /api/admin/colors)', () => {
+    let testColorId;
+
+    it('should create a custom color type manually', async () => {
+      const res = await request(app)
+        .post('/api/admin/colors')
+        .set('Cookie', adminCookie)
+        .send({
+          name: 'Lavender Mist',
+          hex: '#E6E6FA',
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.name).toBe('Lavender Mist');
+      expect(res.body.data.hex).toBe('#E6E6FA');
+      testColorId = res.body.data.id;
+    });
+
+    it('should list the new color in public GET /api/colors', async () => {
+      const res = await request(app).get('/api/colors');
+      expect(res.status).toBe(200);
+      expect(res.body.data.some((c) => c.name === 'Lavender Mist')).toBe(true);
+    });
+
+    afterAll(async () => {
+      if (testColorId) {
+        await prisma.color.delete({ where: { id: testColorId } }).catch(() => {});
+      }
+    });
+  });
 });
