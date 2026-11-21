@@ -21,6 +21,7 @@ import {
   adminOccasionRouter,
 } from './curation.routes.js';
 import videoRoutes, { adminVideoRouter } from './video.routes.js';
+import upcomingVideoRoutes, { adminUpcomingVideoRouter } from './upcoming-video.routes.js';
 import productRoutes, {
   adminProductRouter,
   adminInventoryRouter,
@@ -51,6 +52,7 @@ router.use('/celebrity-looks', celebrityLookRoutes);
 router.use('/festivals', festivalRouter);
 router.use('/occasions', occasionRouter);
 router.use('/videos', videoRoutes);
+router.use('/upcoming-videos', upcomingVideoRoutes);
 router.use('/products', productRoutes);
 router.use('/delivery', deliveryRoutes);
 router.use('/orders', orderRoutes);
@@ -77,6 +79,7 @@ router.use('/admin/coupons', adminCouponRouter);
 router.use('/admin/banners', adminBannerRouter);
 router.use('/admin/celebrity-looks', adminCelebrityLookRouter);
 router.use('/admin/videos', adminVideoRouter);
+router.use('/admin/upcoming-videos', adminUpcomingVideoRouter);
 router.use('/admin/festivals', adminFestivalRouter);
 router.use('/admin/occasions', adminOccasionRouter);
 router.use('/admin/reviews', adminReviewRouter);

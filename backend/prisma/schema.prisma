@@ -655,3 +655,22 @@ model CelebrityLook {
   @@index([isActive])
 }
 
+model UpcomingVideo {
+  id           String   @id @default(cuid())
+  title        String   @default("BECOMING")
+  subtitle     String?  @db.Text
+  badge        String?  @default("UPCOMING COLLECTION")
+  videoUrl     String   @db.VarChar(1000)
+  thumbnailUrl String?  @db.VarChar(1000)
+  ctaText      String?  @default("VIEW THE COLLECTION")
+  ctaUrl       String?  @default("/collections")
+  displayOrder Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([displayOrder])
+  @@index([isActive])
+}
+
+

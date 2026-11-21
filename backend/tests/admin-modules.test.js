@@ -481,4 +481,74 @@ describe('Phase 7: Admin Management Modules (Orders, Customers, Enquiries, Coupo
       expect(res.status).toBe(200);
     });
   });
+
+  describe('Upcoming Video Section CRUD', () => {
+    let testUpcomingId;
+
+    it('should create an upcoming video (POST /api/admin/upcoming-videos)', async () => {
+      const res = await request(app)
+        .post('/api/admin/upcoming-videos')
+        .set('Cookie', adminCookie)
+        .send({
+          title: 'AURA 2026',
+          subtitle: 'The modern bridal couture unveiling',
+          badge: 'TEASER',
+          videoUrl: 'https://res.cloudinary.com/demo/video/upload/sample.mp4',
+          ctaText: 'EXPLORE TEASER',
+          ctaUrl: '/collections',
+          displayOrder: 1,
+          isActive: true,
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.title).toBe('AURA 2026');
+      testUpcomingId = res.body.data.id;
+    });
+
+    it('should list upcoming videos in public GET /api/upcoming-videos', async () => {
+      const res = await request(app).get('/api/upcoming-videos');
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(Array.isArray(res.body.data)).toBe(true);
+      expect(res.body.data.some((v) => v.id === testUpcomingId)).toBe(true);
+    });
+
+    it('should list upcoming videos in admin GET /api/admin/upcoming-videos', async () => {
+      const res = await request(app)
+        .get('/api/admin/upcoming-videos')
+        .set('Cookie', adminCookie);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.some((v) => v.id === testUpcomingId)).toBe(true);
+    });
+
+    it('should update upcoming video (PUT /api/admin/upcoming-videos/:id)', async () => {
+      const res = await request(app)
+        .put(`/api/admin/upcoming-videos/${testUpcomingId}`)
+        .set('Cookie', adminCookie)
+        .send({
+          title: 'UPDATED AURA 2026',
+          isActive: false,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.title).toBe('UPDATED AURA 2026');
+      expect(res.body.data.isActive).toBe(false);
+    });
+
+    it('should exclude inactive video from public GET /api/upcoming-videos', async () => {
+      const res = await request(app).get('/api/upcoming-videos');
+      expect(res.status).toBe(200);
+      expect(res.body.data.some((v) => v.id === testUpcomingId)).toBe(false);
+    });
+
+    it('should delete upcoming video (DELETE /api/admin/upcoming-videos/:id)', async () => {
+      const res = await request(app)
+        .delete(`/api/admin/upcoming-videos/${testUpcomingId}`)
+        .set('Cookie', adminCookie);
+
+      expect(res.status).toBe(200);
+    });
+  });
 });
