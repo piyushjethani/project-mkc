@@ -13,12 +13,12 @@ import {
 import { orderLimiter, lookupLimiter } from '../middleware/rateLimiter.js';
 import { validate } from '../middleware/validate.js';
 import { createOrderSchema } from '../validators/order.validator.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, optionalCustomerAuth } from '../middleware/auth.js';
 
 const router = Router();
 
-// Public Routes
-router.post('/', orderLimiter, validate(createOrderSchema), createOrder);
+// Public Routes (attach customer session if logged in)
+router.post('/', orderLimiter, optionalCustomerAuth, validate(createOrderSchema), createOrder);
 router.get('/track', lookupLimiter, trackOrder);
 
 // Admin Protected Order Routes

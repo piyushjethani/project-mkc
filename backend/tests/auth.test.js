@@ -183,4 +183,75 @@ describe('Phase 2: Auth, Settings, and Catalog APIs', () => {
       expect(tokenCookie).toBeDefined();
     });
   });
+
+  describe('Customer Account Authentication (/api/customer-auth)', () => {
+    const testCustomerPhone = `97${Math.floor(10000000 + Math.random() * 89999999)}`;
+    const testCustomerEmail = `patron_${Date.now()}@example.com`;
+    const testCustomerPass = 'CouturePass123!';
+    let customerCookie;
+
+    afterAll(async () => {
+      await prisma.customer.deleteMany({
+        where: { phone: testCustomerPhone },
+      }).catch(() => {});
+    });
+
+    it('should reject GET /api/customer-auth/me when not logged in', async () => {
+      const res = await request(app).get('/api/customer-auth/me');
+      expect(res.status).toBe(401);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('should register a customer account and set customer_token cookie', async () => {
+      const res = await request(app)
+        .post('/api/customer-auth/register')
+        .send({
+          name: 'Riya Malhotra',
+          phone: testCustomerPhone,
+          email: testCustomerEmail,
+          password: testCustomerPass,
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.customer.phone).toBe(testCustomerPhone);
+      const cookies = res.headers['set-cookie'];
+      expect(cookies.some((c) => c.startsWith('customer_token='))).toBe(true);
+      customerCookie = cookies;
+    });
+
+    it('should return customer profile on GET /api/customer-auth/me when authenticated', async () => {
+      const res = await request(app)
+        .get('/api/customer-auth/me')
+        .set('Cookie', customerCookie);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.customer.name).toBe('Riya Malhotra');
+    });
+
+    it('should sign in existing customer via phone/email and password', async () => {
+      const res = await request(app)
+        .post('/api/customer-auth/login')
+        .send({
+          identifier: testCustomerPhone,
+          password: testCustomerPass,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.customer.email).toBe(testCustomerEmail);
+    });
+
+    it('should reject invalid customer password', async () => {
+      const res = await request(app)
+        .post('/api/customer-auth/login')
+        .send({
+          identifier: testCustomerPhone,
+          password: 'WrongPassword',
+        });
+
+      expect(res.status).toBe(401);
+      expect(res.body.success).toBe(false);
+    });
+  });
 });

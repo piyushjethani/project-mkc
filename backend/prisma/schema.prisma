@@ -70,6 +70,8 @@ model Customer {
   name         String?
   phone        String        @unique
   email        String?
+  passwordHash String?
+  lastLoginAt  DateTime?
   address      String?       @db.Text
   city         String?
   state        String?
@@ -82,6 +84,7 @@ model Customer {
   couponUsages CouponUsage[]
 
   @@index([phone])
+  @@index([email])
 }
 
 model Category {

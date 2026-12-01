@@ -172,28 +172,43 @@ export const createOrder = async (req, res, next) => {
       const deliveryCharge = computedSubtotal >= freeThreshold ? 0 : standardCharge;
       const computedTotal = Math.max(0, computedSubtotal - discountAmount + deliveryCharge);
 
-      // 4. Upsert Customer by Phone
+      // 4. Link authenticated customer or upsert Customer by Phone
       const cleanPhone = customerPhone.trim();
-      const customer = await tx.customer.upsert({
-        where: { phone: cleanPhone },
-        update: {
-          name: customerName,
-          email: customerEmail || undefined,
-          address: shippingAddress,
-          city,
-          state,
-          pincode,
-        },
-        create: {
-          name: customerName,
-          phone: cleanPhone,
-          email: customerEmail || null,
-          address: shippingAddress,
-          city,
-          state,
-          pincode,
-        },
-      });
+      let customer;
+      if (req.customer?.id) {
+        customer = await tx.customer.update({
+          where: { id: req.customer.id },
+          data: {
+            name: customerName.trim(),
+            email: customerEmail?.trim() || undefined,
+            address: shippingAddress.trim(),
+            city: city.trim(),
+            state: state.trim(),
+            pincode: pincode.trim(),
+          },
+        });
+      } else {
+        customer = await tx.customer.upsert({
+          where: { phone: cleanPhone },
+          update: {
+            name: customerName,
+            email: customerEmail || undefined,
+            address: shippingAddress,
+            city,
+            state,
+            pincode,
+          },
+          create: {
+            name: customerName,
+            phone: cleanPhone,
+            email: customerEmail || null,
+            address: shippingAddress,
+            city,
+            state,
+            pincode,
+          },
+        });
+      }
 
       // 5. Generate unique human-readable order number
       const orderNumber = await generateOrderNumber();

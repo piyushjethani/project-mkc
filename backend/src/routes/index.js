@@ -33,6 +33,7 @@ import cartRoutes from './cart.routes.js';
 import adminDashboardRouter from './dashboard.routes.js';
 import adminMediaRouter from './media.routes.js';
 import customerRoutes from './customer.routes.js';
+import customerAuthRoutes from './customer-auth.routes.js';
 import enquiryRoutes, { adminEnquiryRouter } from './enquiry.routes.js';
 import reviewRoutes, { adminReviewRouter } from './review.routes.js';
 import paymentRoutes from './payment.routes.js';
@@ -42,6 +43,7 @@ const router = Router();
 
 // Public Routes
 router.use('/auth', authRoutes);
+router.use('/customer-auth', customerAuthRoutes);
 router.use('/admin/auth', authRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/categories', categoryRoutes);
