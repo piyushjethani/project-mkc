@@ -7,6 +7,8 @@ import {
   updateOrderStatus,
   updateOrderTracking,
   updateOrderNotes,
+  createAdminOrderShipment,
+  simulateAdminCourierWebhook,
 } from '../controllers/order.controller.js';
 import { orderLimiter, lookupLimiter } from '../middleware/rateLimiter.js';
 import { validate } from '../middleware/validate.js';
@@ -28,5 +30,7 @@ adminOrderRouter.get('/:id', getAdminOrderById);
 adminOrderRouter.patch('/:id/status', updateOrderStatus);
 adminOrderRouter.patch('/:id/tracking', updateOrderTracking);
 adminOrderRouter.patch('/:id/notes', updateOrderNotes);
+adminOrderRouter.post('/:id/shipment', createAdminOrderShipment);
+adminOrderRouter.post('/:id/simulate-webhook', simulateAdminCourierWebhook);
 
 export default router;

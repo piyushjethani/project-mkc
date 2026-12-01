@@ -4,6 +4,11 @@ import { sendOrderEmails } from '../services/email.service.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { createRazorpayOrder } from '../services/razorpay.service.js';
+import {
+  checkPincodeServiceability,
+  createShipmentForOrder,
+  processCourierWebhook,
+} from '../services/courier.service.js';
 
 /**
  * Generate human-friendly order number e.g. MC-2026-000105
@@ -42,13 +47,33 @@ export const createOrder = async (req, res, next) => {
       });
     }
 
-    // Load store delivery settings
+    // Load store delivery settings & verify PIN serviceability
     const settings = await prisma.shopSettings.findUnique({
       where: { id: 'default' },
     });
 
-    const standardCharge = Number(settings?.standardShippingCharge) || 250;
-    const freeThreshold = Number(settings?.freeShippingThreshold) || 25000;
+    const serviceability = await checkPincodeServiceability({
+      pincode,
+      subtotal: 0,
+      paymentMethod,
+    });
+
+    if (!serviceability.serviceable) {
+      return sendError(res, {
+        message: serviceability.message || `Delivery is not currently available for PIN code ${pincode}.`,
+        statusCode: 400,
+      });
+    }
+
+    if (paymentMethod === 'COD' && !serviceability.codAvailable) {
+      return sendError(res, {
+        message: `Cash on Delivery (COD) is not available for PIN code ${pincode}. Please select Online Payment.`,
+        statusCode: 400,
+      });
+    }
+
+    const standardCharge = serviceability.standardShippingCharge || Number(settings?.standardShippingCharge) || 250;
+    const freeThreshold = serviceability.freeShippingThreshold || Number(settings?.freeShippingThreshold) || 25000;
     const whatsappBoutiqueNumber = settings?.whatsappNumber || '+91 98293 56967';
 
     // Execute atomic transaction
@@ -238,7 +263,17 @@ export const createOrder = async (req, res, next) => {
       return { order, items: orderItemsData };
     });
 
-    const { order, items: savedItems } = transactionResult;
+    const { order: initialOrder, items: savedItems } = transactionResult;
+    let order = initialOrder;
+
+    // Auto-create shipment for Cash on Delivery (COD) orders immediately after confirmation
+    if (paymentMethod === 'COD') {
+      try {
+        order = await createShipmentForOrder(order.id);
+      } catch (shipErr) {
+        console.warn('[COD Shipment Note]: Could not auto-book shipment:', shipErr.message);
+      }
+    }
 
     // If Online Payment, generate Razorpay Order Session
     let razorpayData = null;
@@ -296,6 +331,13 @@ export const createOrder = async (req, res, next) => {
         status: order.status,
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
+        courier: order.courier || serviceability.courierPartner,
+        trackingNumber: order.trackingNumber || null,
+        awbCode: order.awbCode || null,
+        trackingUrl: order.trackingUrl || null,
+        shipmentStatus: order.shipmentStatus || null,
+        estimatedDelivery: order.estimatedDelivery || serviceability.estimatedDelivery,
+        estimatedDays: serviceability.estimatedDays,
         razorpay: razorpayData,
         whatsappConfirmationUrl,
         itemsCount: savedItems.length,
@@ -326,8 +368,12 @@ export const trackOrder = async (req, res, next) => {
 
     const order = await prisma.order.findFirst({
       where: {
-        orderNumber: cleanOrderNumber,
         customerPhone: cleanPhone,
+        OR: [
+          { orderNumber: cleanOrderNumber },
+          { trackingNumber: cleanOrderNumber },
+          { awbCode: cleanOrderNumber },
+        ],
       },
       include: {
         items: true,
@@ -336,6 +382,8 @@ export const trackOrder = async (req, res, next) => {
           select: {
             id: true,
             status: true,
+            location: true,
+            eventCode: true,
             notes: true,
             createdAt: true,
           },
@@ -357,6 +405,8 @@ export const trackOrder = async (req, res, next) => {
         orderNumber: order.orderNumber,
         createdAt: order.createdAt,
         status: order.status,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus,
         customerName: order.customerName,
         customerPhone: order.customerPhone,
         shippingAddress: order.shippingAddress,
@@ -364,13 +414,21 @@ export const trackOrder = async (req, res, next) => {
         state: order.state,
         pincode: order.pincode,
         subtotal: Number(order.subtotal),
+        discount: Number(order.discountAmount),
         discountAmount: Number(order.discountAmount),
         deliveryCharge: Number(order.deliveryCharge),
         total: Number(order.total),
         totalAmount: Number(order.total),
         courier: order.courier,
+        courierName: order.courier,
         trackingNumber: order.trackingNumber,
+        awbCode: order.awbCode,
+        shipmentId: order.shipmentId,
+        shipmentStatus: order.shipmentStatus,
         trackingUrl: order.trackingUrl,
+        estimatedDelivery: order.estimatedDelivery,
+        pickedUpAt: order.pickedUpAt,
+        deliveredAt: order.deliveredAt,
         items: order.items.map((i) => ({
           id: i.id,
           productName: i.productName,
@@ -663,6 +721,12 @@ export const updateOrderTracking = async (req, res, next) => {
         data: {
           courier: courier?.trim() || null,
           trackingNumber: trackingNumber?.trim() || null,
+          awbCode: trackingNumber?.trim() || order.awbCode,
+          trackingUrl: trackingUrl?.trim() || order.trackingUrl,
+          shipmentStatus:
+            order.status === 'NEW' || order.status === 'CONFIRMED' || order.status === 'PROCESSING'
+              ? 'PICKUP_SCHEDULED'
+              : order.shipmentStatus,
           status:
             order.status === 'NEW' || order.status === 'CONFIRMED' || order.status === 'PROCESSING'
               ? 'DISPATCHED'
@@ -674,6 +738,8 @@ export const updateOrderTracking = async (req, res, next) => {
         data: {
           orderId: id,
           status: resOrder.status,
+          location: 'Mumbai Flagship Atelier',
+          eventCode: 'TRACKING_UPDATED',
           notes: `Tracking details updated: ${courier || 'Express Courier'} (${trackingNumber || 'No AWB'})${
             trackingUrl ? ` · Portal: ${trackingUrl}` : ''
           }.`,
@@ -687,6 +753,58 @@ export const updateOrderTracking = async (req, res, next) => {
     return sendSuccess(res, {
       message: 'Tracking details updated successfully.',
       data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/admin/orders/:id/shipment
+ * Admin: Manually trigger or re-book automated courier shipment
+ */
+export const createAdminOrderShipment = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { force = false } = req.body || {};
+
+    const updatedOrder = await createShipmentForOrder(id, { force: Boolean(force) });
+
+    return sendSuccess(res, {
+      message: `Shipment booked via ${updatedOrder.courier} (AWB: ${updatedOrder.awbCode}).`,
+      data: updatedOrder,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/admin/orders/:id/simulate-webhook
+ * Admin: Dispatch a courier status scan event via the webhook processor
+ */
+export const simulateAdminCourierWebhook = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { status, location, notes } = req.body;
+
+    const order = await prisma.order.findUnique({ where: { id } });
+    if (!order) {
+      return sendError(res, { message: 'Order not found.', statusCode: 404 });
+    }
+
+    const result = await processCourierWebhook({
+      orderNumber: order.orderNumber,
+      awb: order.awbCode || order.trackingNumber,
+      current_status: status || 'IN_TRANSIT',
+      location: location || `${order.city} Hub`,
+      notes,
+      courier_name: order.courier,
+    });
+
+    return sendSuccess(res, {
+      message: `Courier status updated to ${result.shipmentStatus}.`,
+      data: result,
     });
   } catch (error) {
     next(error);

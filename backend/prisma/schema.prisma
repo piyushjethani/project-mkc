@@ -463,11 +463,18 @@ model Order {
   razorpayOrderId   String?
   razorpayPaymentId String?
   razorpaySignature String?
-  internalNotes   String?     @db.Text
-  courier         String?
-  trackingNumber  String?
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  internalNotes     String?     @db.Text
+  courier           String?
+  trackingNumber    String?
+  trackingUrl       String?     @db.VarChar(1000)
+  shipmentId        String?
+  awbCode           String?
+  shipmentStatus    String?
+  estimatedDelivery DateTime?
+  pickedUpAt        DateTime?
+  deliveredAt       DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 
   customer      Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
   coupon        Coupon?              @relation(fields: [couponId], references: [id], onDelete: SetNull)
@@ -476,6 +483,8 @@ model Order {
 
   @@index([orderNumber])
   @@index([customerPhone])
+  @@index([trackingNumber])
+  @@index([awbCode])
   @@index([status])
   @@index([createdAt])
 }
@@ -508,6 +517,8 @@ model OrderStatusHistory {
   orderId   String
   status    OrderStatus
   notes     String?     @db.Text
+  location  String?
+  eventCode String?
   adminId   String?
   createdAt DateTime    @default(now())
 

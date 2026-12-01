@@ -246,7 +246,7 @@ describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
       expect(res.body.data.paymentStatus).toBe('PAID');
       expect(res.body.data.status).toBe('CONFIRMED');
 
-      // Check DB order was actually updated
+      // Check DB order was actually updated & automatic shipment was booked
       const updatedOrder = await prisma.order.findUnique({
         where: { orderNumber: createdOrderNumber },
       });
@@ -254,6 +254,114 @@ describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
       expect(updatedOrder.status).toBe('CONFIRMED');
       expect(updatedOrder.razorpayPaymentId).toBe(testRzpPaymentId);
       expect(updatedOrder.paymentMethod).toBe('ONLINE');
+      expect(updatedOrder.awbCode).toBeTruthy();
+      expect(updatedOrder.courier).toBeTruthy();
+      expect(updatedOrder.shipmentStatus).toBe('PICKUP_SCHEDULED');
+    });
+  });
+
+  describe('Pan-India Delivery Rate, COD Auto-Shipment & Courier Webhook Pipeline', () => {
+    let codOrderNumber = '';
+    let codAwb = '';
+
+    it('POST /api/delivery/calculate-rate should calculate PIN zone rates and delivery SLA', async () => {
+      const res = await request(app)
+        .post('/api/delivery/calculate-rate')
+        .send({ pincode: '400050', subtotal: 5000, paymentMethod: 'ONLINE' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.serviceable).toBe(true);
+      expect(res.body.data.city).toBe('Mumbai');
+      expect(res.body.data.isFreeShipping).toBe(false);
+      expect(res.body.data.shippingCharge).toBeGreaterThan(0);
+
+      const freeRes = await request(app)
+        .post('/api/delivery/calculate-rate')
+        .send({ pincode: '400050', subtotal: 30000, paymentMethod: 'COD' });
+
+      expect(freeRes.status).toBe(200);
+      expect(freeRes.body.data.isFreeShipping).toBe(true);
+      expect(freeRes.body.data.shippingCharge).toBe(0);
+    });
+
+    it('POST /api/orders (COD) should auto-create shipment and assign AWB immediately', async () => {
+      const res = await request(app)
+        .post('/api/orders')
+        .send({
+          customerName: 'Kavya Nair',
+          customerPhone: testPhone,
+          customerEmail: 'kavya.nair@example.com',
+          shippingAddress: '18 Indiranagar 100ft Road, HAL 2nd Stage',
+          city: 'Bengaluru',
+          state: 'Karnataka',
+          pincode: '560038',
+          paymentMethod: 'COD',
+          items: [
+            {
+              variantId: testVariant.id,
+              quantity: 1,
+            },
+          ],
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.status).toBe('CONFIRMED');
+      expect(res.body.data.awbCode).toBeTruthy();
+      expect(res.body.data.trackingNumber).toBeTruthy();
+      expect(res.body.data.courier).toBeTruthy();
+      expect(res.body.data.trackingUrl).toContain('/track-order');
+
+      codOrderNumber = res.body.data.orderNumber;
+      codAwb = res.body.data.awbCode;
+    });
+
+    it('GET /api/orders/track should support lookup via AWB tracking number', async () => {
+      const res = await request(app)
+        .get(`/api/orders/track?orderNumber=${codAwb}&phone=${testPhone}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.orderNumber).toBe(codOrderNumber);
+      expect(res.body.data.awbCode).toBe(codAwb);
+      expect(res.body.data.statusHistory.length).toBeGreaterThan(0);
+    });
+
+    it('POST /api/webhooks/courier should update shipment status to IN_TRANSIT and DELIVERED (marking COD paid)', async () => {
+      const transitRes = await request(app)
+        .post('/api/webhooks/courier')
+        .send({
+          awb: codAwb,
+          current_status: 'IN_TRANSIT',
+          location: 'Bengaluru Sortation Hub',
+          activity: 'Shipment arrived at destination city hub',
+        });
+
+      expect(transitRes.status).toBe(200);
+      expect(transitRes.body.data.status).toBe('DISPATCHED');
+      expect(transitRes.body.data.shipmentStatus).toBe('IN_TRANSIT');
+
+      const deliveredRes = await request(app)
+        .post('/api/webhooks/courier')
+        .send({
+          awb: codAwb,
+          current_status: 'DELIVERED',
+          location: 'Indiranagar, Bengaluru',
+          activity: 'Delivered to customer and COD collected',
+        });
+
+      expect(deliveredRes.status).toBe(200);
+      expect(deliveredRes.body.data.status).toBe('DELIVERED');
+      expect(deliveredRes.body.data.shipmentStatus).toBe('DELIVERED');
+
+      const finalOrder = await prisma.order.findUnique({
+        where: { orderNumber: codOrderNumber },
+        include: { statusHistory: true },
+      });
+      expect(finalOrder.status).toBe('DELIVERED');
+      expect(finalOrder.paymentStatus).toBe('PAID');
+      expect(finalOrder.deliveredAt).toBeTruthy();
+      expect(finalOrder.statusHistory.some((h) => h.location === 'Bengaluru Sortation Hub')).toBe(true);
     });
   });
 });

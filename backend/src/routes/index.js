@@ -36,6 +36,7 @@ import customerRoutes from './customer.routes.js';
 import enquiryRoutes, { adminEnquiryRouter } from './enquiry.routes.js';
 import reviewRoutes, { adminReviewRouter } from './review.routes.js';
 import paymentRoutes from './payment.routes.js';
+import webhookRoutes from './webhook.routes.js';
 
 const router = Router();
 
@@ -61,6 +62,7 @@ router.use('/cart', cartRoutes);
 router.use('/enquiries', enquiryRoutes);
 router.use('/reviews', reviewRoutes);
 router.use('/payment', paymentRoutes);
+router.use('/webhooks', webhookRoutes);
 
 // Admin Protected Routes
 router.use('/admin/dashboard', adminDashboardRouter);

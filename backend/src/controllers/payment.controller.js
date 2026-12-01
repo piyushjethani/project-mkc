@@ -4,6 +4,7 @@ import {
   createRazorpayOrder,
   verifyRazorpaySignature,
 } from '../services/razorpay.service.js';
+import { createShipmentForOrder } from '../services/courier.service.js';
 
 /**
  * GET /api/payment/config
@@ -171,15 +172,28 @@ export const verifyPayment = async (req, res, next) => {
       },
     });
 
+    let finalOrder = updatedOrder;
+    try {
+      finalOrder = await createShipmentForOrder(updatedOrder.id);
+    } catch (shipErr) {
+      console.warn('[Payment Verify Shipment Note]: Could not auto-book shipment:', shipErr.message);
+    }
+
     return sendSuccess(res, {
       message: 'Payment verified and order confirmed successfully!',
       data: {
-        orderNumber: updatedOrder.orderNumber,
-        status: updatedOrder.status,
-        paymentStatus: updatedOrder.paymentStatus,
-        paymentMethod: updatedOrder.paymentMethod,
-        razorpayPaymentId: updatedOrder.razorpayPaymentId,
-        total: Number(updatedOrder.total),
+        orderNumber: finalOrder.orderNumber,
+        status: finalOrder.status,
+        paymentStatus: finalOrder.paymentStatus,
+        paymentMethod: finalOrder.paymentMethod,
+        razorpayPaymentId: finalOrder.razorpayPaymentId,
+        total: Number(finalOrder.total),
+        courier: finalOrder.courier,
+        trackingNumber: finalOrder.trackingNumber,
+        awbCode: finalOrder.awbCode,
+        trackingUrl: finalOrder.trackingUrl,
+        shipmentStatus: finalOrder.shipmentStatus,
+        estimatedDelivery: finalOrder.estimatedDelivery,
       },
     });
   } catch (error) {
