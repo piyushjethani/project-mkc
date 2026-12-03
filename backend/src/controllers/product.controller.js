@@ -644,6 +644,8 @@ export const createAdminProduct = async (req, res, next) => {
       basePrice,
       discountType = 'NONE',
       discountValue = 0,
+      hsnCode = '6204',
+      gstRate = 5,
       status = 'PUBLISHED',
       isNew = false,
       isNewArrival = false,
@@ -689,6 +691,8 @@ export const createAdminProduct = async (req, res, next) => {
           basePrice: parseFloat(basePrice),
           discountType,
           discountValue: parseFloat(discountValue) || 0,
+          hsnCode: String(hsnCode || '6204').trim() || '6204',
+          gstRate: gstRate !== undefined && gstRate !== '' ? parseFloat(gstRate) : 5,
           status,
           isNewArrival: Boolean(isNew || isNewArrival),
           isTrending: Boolean(isTrending),
@@ -808,6 +812,8 @@ export const updateAdminProduct = async (req, res, next) => {
       basePrice,
       discountType,
       discountValue,
+      hsnCode,
+      gstRate,
       status,
       isNew,
       isNewArrival,
@@ -845,6 +851,8 @@ export const updateAdminProduct = async (req, res, next) => {
       if (basePrice !== undefined) updateData.basePrice = parseFloat(basePrice);
       if (discountType !== undefined) updateData.discountType = discountType;
       if (discountValue !== undefined) updateData.discountValue = parseFloat(discountValue) || 0;
+      if (hsnCode !== undefined) updateData.hsnCode = String(hsnCode || '6204').trim() || '6204';
+      if (gstRate !== undefined && gstRate !== '') updateData.gstRate = parseFloat(gstRate);
       if (status !== undefined) updateData.status = status;
       if (isNew !== undefined || isNewArrival !== undefined) {
         updateData.isNewArrival = Boolean(isNew !== undefined ? isNew : isNewArrival);

@@ -9,6 +9,8 @@ export const createCategorySchema = {
     image: z.string().nullable().optional(),
     displayOrder: z.number().int().default(0).optional(),
     isActive: z.boolean().default(true).optional(),
+    hsnCode: z.string().max(32).trim().optional(),
+    gstRate: z.number().min(0).max(28).optional(),
   }),
 };
 
@@ -20,6 +22,8 @@ export const updateCategorySchema = {
     image: z.string().nullable().optional(),
     displayOrder: z.number().int().optional(),
     isActive: z.boolean().optional(),
+    hsnCode: z.string().max(32).trim().optional(),
+    gstRate: z.number().min(0).max(28).optional(),
   }),
 };
 

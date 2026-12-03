@@ -34,16 +34,22 @@ import adminDashboardRouter from './dashboard.routes.js';
 import adminMediaRouter from './media.routes.js';
 import customerRoutes from './customer.routes.js';
 import customerAuthRoutes from './customer-auth.routes.js';
+import accountRoutes from './account.routes.js';
 import enquiryRoutes, { adminEnquiryRouter } from './enquiry.routes.js';
 import reviewRoutes, { adminReviewRouter } from './review.routes.js';
 import paymentRoutes from './payment.routes.js';
 import webhookRoutes from './webhook.routes.js';
+import invoiceRoutes, {
+  adminInvoiceRouter,
+  adminStoreSettingsRouter,
+} from './invoice.routes.js';
 
 const router = Router();
 
 // Public Routes
 router.use('/auth', authRoutes);
 router.use('/customer-auth', customerAuthRoutes);
+router.use('/customer-account', accountRoutes);
 router.use('/admin/auth', authRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/categories', categoryRoutes);
@@ -65,10 +71,13 @@ router.use('/enquiries', enquiryRoutes);
 router.use('/reviews', reviewRoutes);
 router.use('/payment', paymentRoutes);
 router.use('/webhooks', webhookRoutes);
+router.use('/invoices', invoiceRoutes);
 
 // Admin Protected Routes
 router.use('/admin/dashboard', adminDashboardRouter);
 router.use('/admin/settings', adminSettingsRouter);
+router.use('/admin/store-settings', adminStoreSettingsRouter);
+router.use('/admin/invoices', adminInvoiceRouter);
 router.use('/admin/categories', adminCategoryRouter);
 router.use('/admin/subcategories', adminSubcategoryRouter);
 router.use('/admin/colors', adminColorRouter);

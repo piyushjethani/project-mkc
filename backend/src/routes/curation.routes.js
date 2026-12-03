@@ -7,6 +7,7 @@ import {
   getAdminFestivals,
   createAdminFestival,
   updateAdminFestival,
+  updateAdminFestivalProducts,
   deleteAdminFestival,
   getAdminOccasions,
   createAdminOccasion,
@@ -30,6 +31,7 @@ export const adminFestivalRouter = Router();
 adminFestivalRouter.use(requireAuth);
 adminFestivalRouter.get('/', getAdminFestivals);
 adminFestivalRouter.post('/', createAdminFestival);
+adminFestivalRouter.put('/:id/products', updateAdminFestivalProducts);
 adminFestivalRouter.put('/:id', updateAdminFestival);
 adminFestivalRouter.delete('/:id', deleteAdminFestival);
 

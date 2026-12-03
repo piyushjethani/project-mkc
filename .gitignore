@@ -11,3 +11,4 @@ coverage/
 .prisma/
 frontend/public/uploads/
 uploads/
+app-data/

@@ -1,9 +1,31 @@
 import prisma from '../config/prisma.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 
+const VALID_TEMPLATES = new Set([
+  'CINEMATIC_CENTER',
+  'SPLIT_SHOWCASE',
+  'LOOKBOOK_GALLERY',
+  'MINIMAL_POSTER',
+]);
+
+const VALID_MEDIA_TYPES = new Set(['VIDEO', 'PHOTO']);
+
+const normalizeGallery = (galleryUrls) => {
+  if (!Array.isArray(galleryUrls)) return null;
+  const cleaned = galleryUrls
+    .filter((item) => item && typeof item.url === 'string' && item.url.trim())
+    .map((item) => ({
+      type: item.type === 'VIDEO' ? 'VIDEO' : 'PHOTO',
+      url: item.url.trim(),
+      thumbnailUrl: item.thumbnailUrl?.trim() || null,
+      caption: item.caption?.trim() || null,
+    }));
+  return cleaned.length > 0 ? cleaned : null;
+};
+
 /**
  * GET /api/upcoming-videos
- * Public: Retrieve active upcoming videos for the homepage upcoming section
+ * Public: Retrieve active Becoming Films / Upcoming media & template configs
  */
 export const getUpcomingVideos = async (req, res, next) => {
   try {
@@ -26,12 +48,12 @@ export const getUpcomingVideos = async (req, res, next) => {
 };
 
 // =========================================================================
-// ADMIN CONTROLLERS: UPCOMING VIDEO MANAGEMENT
+// ADMIN CONTROLLERS: BECOMING FILMS / UPCOMING CAMPAIGN MANAGEMENT
 // =========================================================================
 
 /**
  * GET /api/admin/upcoming-videos
- * Admin: List all upcoming videos
+ * Admin: List all Becoming Films campaigns
  */
 export const getAdminUpcomingVideos = async (req, res, next) => {
   try {
@@ -50,7 +72,7 @@ export const getAdminUpcomingVideos = async (req, res, next) => {
 
 /**
  * POST /api/admin/upcoming-videos
- * Admin: Create an upcoming video entry
+ * Admin: Create a Becoming Films entry (Video / Photo / Multi-media & Template)
  */
 export const createAdminUpcomingVideo = async (req, res, next) => {
   try {
@@ -58,17 +80,39 @@ export const createAdminUpcomingVideo = async (req, res, next) => {
       title,
       subtitle,
       badge,
+      mediaType = 'VIDEO',
+      template = 'CINEMATIC_CENTER',
       videoUrl,
       thumbnailUrl,
+      galleryUrls,
       ctaText = 'VIEW THE COLLECTION',
       ctaUrl = '/collections',
       displayOrder = 0,
       isActive = true,
     } = req.body;
 
-    if (!title || !videoUrl) {
+    const cleanMediaType = VALID_MEDIA_TYPES.has(mediaType) ? mediaType : 'VIDEO';
+    const cleanTemplate = VALID_TEMPLATES.has(template) ? template : 'CINEMATIC_CENTER';
+    const normalizedGallery = normalizeGallery(galleryUrls);
+
+    if (!title?.trim()) {
       return sendError(res, {
-        message: 'Title and video URL are required.',
+        message: 'Title is required.',
+        statusCode: 400,
+      });
+    }
+
+    const hasPrimaryMedia =
+      cleanMediaType === 'VIDEO'
+        ? Boolean(videoUrl?.trim() || normalizedGallery?.some((g) => g.type === 'VIDEO'))
+        : Boolean(thumbnailUrl?.trim() || normalizedGallery?.length);
+
+    if (!hasPrimaryMedia) {
+      return sendError(res, {
+        message:
+          cleanMediaType === 'VIDEO'
+            ? 'Please upload or provide a video URL.'
+            : 'Please upload or provide a photo URL.',
         statusCode: 400,
       });
     }
@@ -78,8 +122,11 @@ export const createAdminUpcomingVideo = async (req, res, next) => {
         title: title.trim(),
         subtitle: subtitle?.trim() || null,
         badge: badge?.trim() || 'UPCOMING COLLECTION',
-        videoUrl: videoUrl.trim(),
+        mediaType: cleanMediaType,
+        template: cleanTemplate,
+        videoUrl: videoUrl?.trim() || null,
         thumbnailUrl: thumbnailUrl?.trim() || null,
+        galleryUrls: normalizedGallery,
         ctaText: ctaText?.trim() || 'VIEW THE COLLECTION',
         ctaUrl: ctaUrl?.trim() || '/collections',
         displayOrder: Number(displayOrder) || 0,
@@ -88,7 +135,7 @@ export const createAdminUpcomingVideo = async (req, res, next) => {
     });
 
     return sendSuccess(res, {
-      message: 'Upcoming video created successfully.',
+      message: 'Upcoming campaign item created successfully.',
       statusCode: 201,
       data: created,
     });
@@ -99,7 +146,7 @@ export const createAdminUpcomingVideo = async (req, res, next) => {
 
 /**
  * PUT /api/admin/upcoming-videos/:id
- * Admin: Update upcoming video details
+ * Admin: Update Becoming Films campaign details, media, or template
  */
 export const updateAdminUpcomingVideo = async (req, res, next) => {
   try {
@@ -108,8 +155,11 @@ export const updateAdminUpcomingVideo = async (req, res, next) => {
       title,
       subtitle,
       badge,
+      mediaType,
+      template,
       videoUrl,
       thumbnailUrl,
+      galleryUrls,
       ctaText,
       ctaUrl,
       displayOrder,
@@ -122,7 +172,7 @@ export const updateAdminUpcomingVideo = async (req, res, next) => {
 
     if (!existing) {
       return sendError(res, {
-        message: 'Upcoming video not found.',
+        message: 'Upcoming campaign item not found.',
         statusCode: 404,
       });
     }
@@ -131,8 +181,11 @@ export const updateAdminUpcomingVideo = async (req, res, next) => {
     if (title !== undefined) data.title = title.trim();
     if (subtitle !== undefined) data.subtitle = subtitle?.trim() || null;
     if (badge !== undefined) data.badge = badge?.trim() || null;
-    if (videoUrl !== undefined) data.videoUrl = videoUrl.trim();
+    if (mediaType !== undefined && VALID_MEDIA_TYPES.has(mediaType)) data.mediaType = mediaType;
+    if (template !== undefined && VALID_TEMPLATES.has(template)) data.template = template;
+    if (videoUrl !== undefined) data.videoUrl = videoUrl?.trim() || null;
     if (thumbnailUrl !== undefined) data.thumbnailUrl = thumbnailUrl?.trim() || null;
+    if (galleryUrls !== undefined) data.galleryUrls = normalizeGallery(galleryUrls);
     if (ctaText !== undefined) data.ctaText = ctaText?.trim() || null;
     if (ctaUrl !== undefined) data.ctaUrl = ctaUrl?.trim() || null;
     if (displayOrder !== undefined) data.displayOrder = Number(displayOrder);
@@ -144,7 +197,7 @@ export const updateAdminUpcomingVideo = async (req, res, next) => {
     });
 
     return sendSuccess(res, {
-      message: 'Upcoming video updated successfully.',
+      message: 'Upcoming campaign item updated successfully.',
       data: updated,
     });
   } catch (error) {
@@ -154,7 +207,7 @@ export const updateAdminUpcomingVideo = async (req, res, next) => {
 
 /**
  * DELETE /api/admin/upcoming-videos/:id
- * Admin: Delete an upcoming video
+ * Admin: Delete an upcoming campaign item
  */
 export const deleteAdminUpcomingVideo = async (req, res, next) => {
   try {
@@ -166,7 +219,7 @@ export const deleteAdminUpcomingVideo = async (req, res, next) => {
 
     if (!existing) {
       return sendError(res, {
-        message: 'Upcoming video not found.',
+        message: 'Upcoming campaign item not found.',
         statusCode: 404,
       });
     }
@@ -176,7 +229,7 @@ export const deleteAdminUpcomingVideo = async (req, res, next) => {
     });
 
     return sendSuccess(res, {
-      message: 'Upcoming video deleted successfully.',
+      message: 'Upcoming campaign item deleted successfully.',
     });
   } catch (error) {
     next(error);

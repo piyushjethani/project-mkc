@@ -9,6 +9,8 @@ import {
   createShipmentForOrder,
   processCourierWebhook,
 } from '../services/courier.service.js';
+import { triggerAsyncInvoicePipeline } from '../services/invoiceWorker.js';
+import { generateCreditNoteForOrder } from '../services/invoice.service.js';
 
 /**
  * Generate human-friendly order number e.g. MC-2026-000105
@@ -91,6 +93,7 @@ export const createOrder = async (req, res, next) => {
             product: {
               include: {
                 images: { where: { isPrimary: true }, take: 1 },
+                category: { select: { hsnCode: true, gstRate: true } },
               },
             },
             color: true,
@@ -129,6 +132,8 @@ export const createOrder = async (req, res, next) => {
           colorName: variant.color.name,
           sizeName: variant.size.name,
           productImage: variant.product.images?.[0]?.url || null,
+          hsnCode: variant.product.hsnCode || variant.product.category?.hsnCode || '6204',
+          gstRate: Number(variant.product.gstRate ?? variant.product.category?.gstRate ?? 5),
           unitPrice,
           quantity: requestedQty,
           subtotal: lineSubtotal,
@@ -527,6 +532,21 @@ export const getAdminOrders = async (req, res, next) => {
             take: 1,
             select: { status: true, notes: true, createdAt: true },
           },
+          invoice: {
+            select: {
+              id: true,
+              invoiceNumber: true,
+              invoiceDate: true,
+              emailStatus: true,
+              emailSentAt: true,
+              netAmountPaise: true,
+            },
+          },
+          creditNotes: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { id: true, creditNoteNumber: true, issuedAt: true },
+          },
         },
       }),
     ]);
@@ -536,10 +556,13 @@ export const getAdminOrders = async (req, res, next) => {
       orderNumber: o.orderNumber,
       customerName: o.customerName,
       customerPhone: o.customerPhone,
+      customerEmail: o.customerEmail,
       city: o.city,
       state: o.state,
       pincode: o.pincode,
       status: o.status,
+      paymentMethod: o.paymentMethod,
+      paymentStatus: o.paymentStatus,
       total: Number(o.total),
       subtotal: Number(o.subtotal),
       discountAmount: Number(o.discountAmount),
@@ -553,6 +576,13 @@ export const getAdminOrders = async (req, res, next) => {
       latestStatusNote: o.statusHistory?.[0]?.notes || null,
       courier: o.courier,
       trackingNumber: o.trackingNumber,
+      invoice: o.invoice
+        ? {
+            ...o.invoice,
+            netAmountPaise: Number(o.invoice.netAmountPaise),
+          }
+        : null,
+      creditNote: o.creditNotes?.[0] || null,
       createdAt: o.createdAt,
     }));
 
@@ -585,6 +615,21 @@ export const getAdminOrderById = async (req, res, next) => {
         items: true,
         customer: true,
         coupon: true,
+        invoice: {
+          select: {
+            id: true,
+            invoiceNumber: true,
+            invoiceDate: true,
+            emailStatus: true,
+            emailSentAt: true,
+            netAmountPaise: true,
+            gstTotalPaise: true,
+          },
+        },
+        creditNotes: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
         statusHistory: {
           orderBy: { createdAt: 'desc' },
           include: {
@@ -703,6 +748,16 @@ export const updateOrderStatus = async (req, res, next) => {
 
       return updated;
     });
+
+    if (status === 'CONFIRMED' || status === 'DELIVERED') {
+      triggerAsyncInvoicePipeline(id);
+    } else if (status === 'CANCELLED') {
+      setImmediate(() => {
+        generateCreditNoteForOrder(id, notes?.trim() || 'Order cancelled by admin').catch(
+          (err) => console.warn('[CreditNote] Admin cancel note error:', err.message)
+        );
+      });
+    }
 
     return sendSuccess(res, {
       message: `Order status updated to ${status}.`,

@@ -12,6 +12,8 @@ import { apiLimiter } from './middleware/rateLimiter.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { sendSuccess } from './utils/response.js';
 import apiRoutes from './routes/index.js';
+import { startInvoiceRetryWorker } from './services/invoiceWorker.js';
+import { getOrInitStoreSettings } from './services/invoice.service.js';
 
 dotenv.config();
 
@@ -157,6 +159,8 @@ export const startServer = async () => {
 
   const server = app.listen(PORT, () => {
     console.log(`✓ [Backend] MUSKAN COLLECTION server active at http://localhost:${PORT}`);
+    getOrInitStoreSettings().catch(() => {});
+    startInvoiceRetryWorker();
   });
 
   server.on('error', (err) => {

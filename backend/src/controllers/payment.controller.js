@@ -5,6 +5,7 @@ import {
   verifyRazorpaySignature,
 } from '../services/razorpay.service.js';
 import { createShipmentForOrder } from '../services/courier.service.js';
+import { triggerAsyncInvoicePipeline } from '../services/invoiceWorker.js';
 
 /**
  * GET /api/payment/config
@@ -178,6 +179,9 @@ export const verifyPayment = async (req, res, next) => {
     } catch (shipErr) {
       console.warn('[Payment Verify Shipment Note]: Could not auto-book shipment:', shipErr.message);
     }
+
+    // Trigger non-blocking GST Tax Invoice PDF generation & customer email dispatch
+    triggerAsyncInvoicePipeline(finalOrder.id);
 
     return sendSuccess(res, {
       message: 'Payment verified and order confirmed successfully!',
