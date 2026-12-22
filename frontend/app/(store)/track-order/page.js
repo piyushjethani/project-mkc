@@ -21,12 +21,32 @@ import { formatINR } from '@/lib/utils';
 import { toast } from 'sonner';
 
 const STATUS_STEPS = [
-  { key: 'NEW', label: 'Order Placed', desc: 'Awaiting confirmation' },
-  { key: 'CONFIRMED', label: 'Confirmed', desc: 'Shipment booked' },
-  { key: 'PROCESSING', label: 'Packing', desc: 'Quality check & packed' },
-  { key: 'DISPATCHED', label: 'In Transit', desc: 'With courier partner' },
+  { key: 'CONFIRMED', label: 'Order Confirmed', desc: 'Verified by boutique' },
+  { key: 'PICKED_UP', label: 'Picked Up', desc: 'Collected by courier' },
+  { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', desc: 'Arriving today' },
   { key: 'DELIVERED', label: 'Delivered', desc: 'Received by customer' },
 ];
+
+const getTrackingStageIndex = (order) => {
+  if (!order) return -1;
+  if (typeof order.currentStageIndex === 'number') return order.currentStageIndex;
+  const st = String(order.status || '').toUpperCase();
+  const ship = String(order.shipmentStatus || '').toUpperCase();
+  if (st === 'DELIVERED' || ship === 'DELIVERED') return 3;
+  if (ship.includes('OUT_FOR_DELIVERY') || ship.includes('OUT FOR DELIVERY') || ship === 'OFD') return 2;
+  if (
+    ship.includes('PICKED_UP') ||
+    ship.includes('PICKED UP') ||
+    ship.includes('IN_TRANSIT') ||
+    ship === 'TRANSIT' ||
+    ship.includes('SHIPPED') ||
+    order.pickedUpAt ||
+    st === 'DISPATCHED'
+  ) {
+    return 1;
+  }
+  return 0;
+};
 
 function TrackOrderContent() {
   const searchParams = useSearchParams();
@@ -75,12 +95,14 @@ function TrackOrderContent() {
     fetchTracking(orderNumber, phone);
   };
 
-  const currentStepIndex = orderData
-    ? STATUS_STEPS.findIndex((s) => s.key === orderData.status)
-    : -1;
+  const timelineSteps =
+    Array.isArray(orderData?.trackingSteps) && orderData.trackingSteps.length > 0
+      ? orderData.trackingSteps
+      : STATUS_STEPS;
+  const currentStepIndex = orderData ? getTrackingStageIndex(orderData) : -1;
 
   return (
-    <div className="bg-[#fbf9f6] min-h-screen py-10 sm:py-16">
+    <div className="bg-[#FFFFFF] min-h-screen py-10 sm:py-16">
       <div className="max-w-4xl mx-auto px-4 sm:px-8">
         {/* Heading */}
         <div className="text-center mb-10">
@@ -106,7 +128,7 @@ function TrackOrderContent() {
                 onChange={(e) => setOrderNumber(e.target.value.toUpperCase())}
                 placeholder="e.g. MC-2026-000001"
                 required
-                className="w-full px-4 py-2.5 text-sm uppercase tracking-wider border border-[#ddd5c9] bg-[#fbf9f6] focus:bg-white focus:border-[#1a1816] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl w-full px-4 py-2.5 text-sm uppercase tracking-wider"
               />
             </div>
 
@@ -121,7 +143,7 @@ function TrackOrderContent() {
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
                 placeholder="e.g. 9890146340"
                 required
-                className="w-full px-4 py-2.5 text-sm border border-[#ddd5c9] bg-[#fbf9f6] focus:bg-white focus:border-[#1a1816] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl w-full px-4 py-2.5 text-sm"
               />
             </div>
 
@@ -193,24 +215,24 @@ function TrackOrderContent() {
                 </div>
               </div>
 
-              {/* 5-Stage Progress Bar */}
+              {/* 4-Stage Customer Delivery Tracking Progress Bar */}
               {orderData.status !== 'CANCELLED' ? (
                 <div className="py-8">
                   <div className="relative">
-                    <div className="hidden sm:block absolute top-5 left-8 right-8 h-[2px] bg-[#ddd5c9] z-0">
+                    <div className="hidden lg:block absolute top-5 left-[12.5%] right-[12.5%] h-[2px] bg-[#ddd5c9] z-0">
                       <div
                         className="h-full bg-[#1a1816] transition-all duration-700"
                         style={{
                           width: `${Math.max(
                             0,
-                            (Math.max(0, currentStepIndex) / (STATUS_STEPS.length - 1)) * 100
+                            (Math.max(0, currentStepIndex) / Math.max(1, timelineSteps.length - 1)) * 100
                           )}%`,
                         }}
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-5 gap-6 sm:gap-2 relative z-10">
-                      {STATUS_STEPS.map((step, idx) => {
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-4 relative z-10">
+                      {timelineSteps.map((step, idx) => {
                         const isDone = currentStepIndex >= idx;
                         const isCurrent = currentStepIndex === idx;
 
@@ -223,7 +245,7 @@ function TrackOrderContent() {
                               className={`w-10 h-10 rounded-full flex items-center justify-center text-xs transition-colors flex-shrink-0 ${
                                 isDone
                                   ? 'bg-[#1a1816] text-[#fbf9f6]'
-                                  : 'bg-[#fbf9f6] border border-[#ddd5c9] text-[var(--text-muted)]'
+                                  : 'bg-[#FFFFFF] border border-[#ddd5c9] text-[var(--text-muted)]'
                               }`}
                             >
                               {isDone ? <CheckCircle2 className="w-4 h-4" /> : idx + 1}
@@ -257,7 +279,7 @@ function TrackOrderContent() {
 
               {/* Courier Partner & AWB Card */}
               {(orderData.trackingNumber || orderData.awbCode || orderData.courier) && (
-                <div className="mt-4 p-4 bg-[#f1ece4]/60 border border-[#ddd5c9] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="mt-4 p-4 bg-[#FFFFFF] border border-[#ddd5c9] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-center gap-3.5">
                     <Truck className="w-6 h-6 text-[var(--text-primary)] stroke-[1.4] flex-shrink-0" />
                     <div className="space-y-0.5">
@@ -345,7 +367,7 @@ function TrackOrderContent() {
                 <div className="divide-y divide-[#ddd5c9]/60 space-y-3">
                   {orderData.items?.map((item) => (
                     <div key={item.id} className="pt-3 first:pt-0 flex gap-4 items-center">
-                      <div className="relative w-16 aspect-[3/4] rounded-[6px] overflow-hidden bg-[#f1ece4] flex-shrink-0">
+                      <div className="relative w-16 aspect-[3/4] rounded-[6px] overflow-hidden bg-[#FFFFFF] flex-shrink-0">
                         <Image
                           src={item.productImage || '/logo/brand-emblem.jpg'}
                           alt={item.productTitle || item.productName}
@@ -448,7 +470,7 @@ export default function TrackOrderPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#fbf9f6] flex items-center justify-center">
+        <div className="min-h-screen bg-[#FFFFFF] flex items-center justify-center">
           <Loader2 className="w-6 h-6 animate-spin text-[var(--text-primary)]" />
         </div>
       }

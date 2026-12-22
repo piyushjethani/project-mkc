@@ -1,5 +1,8 @@
 import HeroSlider from '@/components/store/HeroSlider';
 import InMCSection from '@/components/store/InMCSection';
+import TrendingNowSection from '@/components/store/TrendingNowSection';
+import WeddingEditSection from '@/components/store/WeddingEditSection';
+import OurBestsellerSection from '@/components/store/OurBestsellerSection';
 import TrustStrip from '@/components/store/TrustStrip';
 import ShopByCategory from '@/components/store/ShopByCategory';
 import FestivalSpecial from '@/components/store/FestivalSpecial';
@@ -13,16 +16,17 @@ async function getHomeData() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
   try {
-    const [bannersRes, celebrityLooksRes, settingsRes, categoriesRes, festivalsRes, newArrivalsRes, upcomingVideosRes, videosRes] =
+    const [bannersRes, celebrityLooksRes, settingsRes, categoriesRes, festivalsRes, newArrivalsRes, upcomingVideosRes, videosRes, homepageRes] =
       await Promise.allSettled([
         fetch(`${apiUrl}/banners`, { cache: 'no-store' }),
         fetch(`${apiUrl}/celebrity-looks`, { cache: 'no-store' }),
         fetch(`${apiUrl}/settings`, { cache: 'no-store' }),
         fetch(`${apiUrl}/categories`, { cache: 'no-store' }),
         fetch(`${apiUrl}/festivals`, { cache: 'no-store' }),
-        fetch(`${apiUrl}/products?isNew=true&limit=8`, { cache: 'no-store' }),
+        fetch(`${apiUrl}/products?sort=newest&limit=4`, { cache: 'no-store' }),
         fetch(`${apiUrl}/upcoming-videos`, { cache: 'no-store' }),
         fetch(`${apiUrl}/videos`, { cache: 'no-store' }),
+        fetch(`${apiUrl}/homepage-sections`, { cache: 'no-store' }),
       ]);
 
     const banners = bannersRes.status === 'fulfilled' && bannersRes.value.ok
@@ -45,9 +49,11 @@ async function getHomeData() {
       ? (await festivalsRes.value.json()).data
       : [];
 
-    const newArrivals = newArrivalsRes.status === 'fulfilled' && newArrivalsRes.value.ok
+    const newArrivalsOk = newArrivalsRes.status === 'fulfilled' && newArrivalsRes.value.ok;
+    const newArrivals = newArrivalsOk
       ? (await newArrivalsRes.value.json()).data
       : [];
+    const newArrivalsError = !newArrivalsOk;
 
     const upcomingVideos = upcomingVideosRes.status === 'fulfilled' && upcomingVideosRes.value.ok
       ? (await upcomingVideosRes.value.json()).data
@@ -57,6 +63,12 @@ async function getHomeData() {
       ? (await videosRes.value.json()).data
       : [];
 
+    const homepageOk = homepageRes.status === 'fulfilled' && homepageRes.value.ok;
+    const homepageSections = homepageOk
+      ? (await homepageRes.value.json()).data
+      : [];
+    const homepageError = !homepageOk;
+
     return {
       banners,
       celebrityLooks,
@@ -64,8 +76,11 @@ async function getHomeData() {
       categories,
       festivals,
       newArrivals,
+      newArrivalsError,
       upcomingVideos,
       videos,
+      homepageSections,
+      homepageError,
     };
   } catch (error) {
     console.error('[Home] Failed to fetch homepage data:', error);
@@ -76,14 +91,34 @@ async function getHomeData() {
       categories: [],
       festivals: [],
       newArrivals: [],
+      newArrivalsError: true,
       upcomingVideos: [],
       videos: [],
+      homepageSections: [],
+      homepageError: true,
     };
   }
 }
 
 export default async function HomePage() {
-  const { banners, celebrityLooks, settings, categories, festivals, newArrivals, upcomingVideos, videos } = await getHomeData();
+  const {
+    banners,
+    celebrityLooks,
+    settings,
+    categories,
+    festivals,
+    newArrivals,
+    newArrivalsError,
+    upcomingVideos,
+    videos,
+    homepageSections,
+    homepageError,
+  } = await getHomeData();
+
+  const sectionsList = Array.isArray(homepageSections) ? homepageSections : [];
+  const trendingSection = sectionsList.find((s) => s.sectionKey === 'TRENDING_NOW') || null;
+  const weddingEditSection = sectionsList.find((s) => s.sectionKey === 'WEDDING_EDIT') || null;
+  const bestsellersSection = sectionsList.find((s) => s.sectionKey === 'BESTSELLERS') || null;
 
   return (
     <div className="flex flex-col w-full overflow-x-clip">
@@ -96,19 +131,30 @@ export default async function HomePage() {
       {/* 3. In MC (Seen on Icons) Editorial Carousel */}
       <InMCSection looks={celebrityLooks} />
 
-      {/* 4. Shop By Category (Arch Tiles) */}
+      {/* 4. New Arrivals (Max 4 latest products by createdAt) */}
+      <NewArrivals products={newArrivals} error={newArrivalsError} />
+
+      {/* 5. Trending Now */}
+      {trendingSection && <TrendingNowSection section={trendingSection} />}
+
+      {/* 6. The Wedding Edit (#FFFFFF background) */}
+      {weddingEditSection && <WeddingEditSection section={weddingEditSection} />}
+
+      {/* 7. Our Bestsellers (Immediately after The Wedding Edit, max 4 products) */}
+      {(bestsellersSection || homepageError) && (
+        <OurBestsellerSection section={bestsellersSection} error={homepageError} />
+      )}
+
+      {/* 8. Shop By Category (Arch Tiles) */}
       <ShopByCategory categories={categories} />
 
-      {/* 4. Festival Special Edits */}
+      {/* 9. Festival Special Edits */}
       <FestivalSpecial festivals={festivals} />
 
-      {/* 5. New Arrivals (Product Grid) */}
-      <NewArrivals products={newArrivals} />
-
-      {/* 6. Upcoming Collection Runway Video */}
+      {/* 10. Upcoming Collection Runway Video */}
       <UpcomingVideoSection videos={upcomingVideos} />
 
-      {/* 7. Video Showcase */}
+      {/* 11. Video Showcase */}
       <VideoShowcase videos={videos} />
     </div>
   );

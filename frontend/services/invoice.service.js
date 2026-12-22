@@ -1,11 +1,14 @@
-import api from './api';
+import api, { getApiAccessToken } from './api';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 async function downloadBinaryFile(endpoint, fallbackFilename) {
+  const token = getApiAccessToken();
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
   const res = await fetch(`${API_BASE}${endpoint}`, {
     method: 'GET',
     credentials: 'include',
+    headers,
   });
 
   if (!res.ok) {

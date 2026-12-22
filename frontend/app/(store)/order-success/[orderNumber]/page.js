@@ -13,7 +13,6 @@ import {
   Truck,
   Scissors,
   CreditCard,
-  Banknote,
   Clock,
   AlertCircle,
 } from 'lucide-react';
@@ -26,7 +25,6 @@ function OrderSuccessContent() {
   const paymentId = searchParams.get('paymentId');
   const phone = searchParams.get('phone') || '';
   const awb = searchParams.get('awb') || '';
-  const courier = searchParams.get('courier') || '';
 
   const trackHref = useMemo(() => {
     const query = new URLSearchParams({ orderNumber });
@@ -44,11 +42,11 @@ function OrderSuccessContent() {
   }, [orderNumber, payment, paymentId, awb]);
 
   return (
-    <div className="bg-[#fbf9f6] min-h-screen py-12 sm:py-16">
+    <div className="bg-[#FFFFFF] min-h-screen py-12 sm:py-16">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-white border border-[#ddd5c9] p-6 sm:p-10 text-center">
           {/* Check Icon */}
-          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#f1ece4] border border-[#ddd5c9] flex items-center justify-center mx-auto mb-6 text-[var(--text-primary)]">
+          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#FFFFFF] border border-[#ddd5c9] flex items-center justify-center mx-auto mb-6 text-[var(--text-primary)]">
             <CheckCircle2 className="w-9 h-9 stroke-[1.3] text-[var(--text-primary)]" />
           </div>
 
@@ -63,14 +61,14 @@ function OrderSuccessContent() {
           </div>
 
           {/* Order Reference & AWB Box */}
-          <div className="inline-block bg-[#f1ece4]/60 border border-[#ddd5c9] px-7 py-4 mb-5">
+          <div className="inline-block bg-[#FFFFFF] border border-[#ddd5c9] px-7 py-4 mb-5">
             <div className="cap text-xs text-[var(--text-muted)]">Order Reference Number</div>
             <div className="font-serif text-2xl sm:text-3xl font-normal text-[var(--text-primary)] tracking-wider mt-1">
               #{orderNumber}
             </div>
             {awb && (
               <div className="mt-2 pt-2 border-t border-[#ddd5c9] text-xs text-[var(--text-muted)]">
-                Courier: <strong className="font-normal text-[var(--text-primary)]">{courier || 'Express Partner'}</strong> · AWB:{' '}
+                Tracking Reference · AWB:{' '}
                 <strong className="font-mono font-normal text-[var(--text-primary)]">{awb}</strong>
               </div>
             )}
@@ -89,12 +87,6 @@ function OrderSuccessContent() {
                     Payment ID: {paymentId}
                   </span>
                 )}
-              </div>
-            )}
-            {payment === 'cod' && (
-              <div className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#f1ece4] border border-[#ddd5c9] text-[var(--text-primary)] text-xs">
-                <Banknote className="w-4 h-4 text-[#b08d4f]" />
-                <span>Payment Method: Cash on Delivery (Pay at Doorstep)</span>
               </div>
             )}
             {payment === 'pending' && (
@@ -134,7 +126,7 @@ function OrderSuccessContent() {
               What Happens Next
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-center">
-              <div className="flex flex-col items-center p-4 bg-[#f1ece4]/45 border border-[#ddd5c9]">
+              <div className="flex flex-col items-center p-4 bg-[#FFFFFF] border border-[#ddd5c9]">
                 <PhoneCall className="w-5 h-5 text-[var(--text-primary)] stroke-[1.3] mb-2" />
                 <h4 className="cap text-xs text-[var(--text-primary)]">1. Order Confirmed</h4>
                 <p className="text-xs text-[var(--text-muted)] font-light mt-1">
@@ -142,7 +134,7 @@ function OrderSuccessContent() {
                 </p>
               </div>
 
-              <div className="flex flex-col items-center p-4 bg-[#f1ece4]/45 border border-[#ddd5c9]">
+              <div className="flex flex-col items-center p-4 bg-[#FFFFFF] border border-[#ddd5c9]">
                 <Scissors className="w-5 h-5 text-[var(--text-primary)] stroke-[1.3] mb-2" />
                 <h4 className="cap text-xs text-[var(--text-primary)]">2. Quality Check</h4>
                 <p className="text-xs text-[var(--text-muted)] font-light mt-1">
@@ -150,7 +142,7 @@ function OrderSuccessContent() {
                 </p>
               </div>
 
-              <div className="flex flex-col items-center p-4 bg-[#f1ece4]/45 border border-[#ddd5c9]">
+              <div className="flex flex-col items-center p-4 bg-[#FFFFFF] border border-[#ddd5c9]">
                 <Truck className="w-5 h-5 text-[var(--text-primary)] stroke-[1.3] mb-2" />
                 <h4 className="cap text-xs text-[var(--text-primary)]">3. Courier Pickup</h4>
                 <p className="text-xs text-[var(--text-muted)] font-light mt-1">
@@ -158,7 +150,7 @@ function OrderSuccessContent() {
                 </p>
               </div>
 
-              <div className="flex flex-col items-center p-4 bg-[#f1ece4]/45 border border-[#ddd5c9]">
+              <div className="flex flex-col items-center p-4 bg-[#FFFFFF] border border-[#ddd5c9]">
                 <ShieldCheck className="w-5 h-5 text-[var(--text-primary)] stroke-[1.3] mb-2" />
                 <h4 className="cap text-xs text-[var(--text-primary)]">4. Doorstep Delivery</h4>
                 <p className="text-xs text-[var(--text-muted)] font-light mt-1">
@@ -199,7 +191,7 @@ export default function OrderSuccessPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#fbf9f6] flex items-center justify-center">
+        <div className="min-h-screen bg-[#FFFFFF] flex items-center justify-center">
           <div className="w-6 h-6 border border-[#1a1816] border-t-transparent rounded-full animate-spin" />
         </div>
       }

@@ -1,37 +1,86 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { usePathname } from 'next/navigation';
-import { X, ChevronRight, ChevronDown, Phone, MessageCircle, Moon, Sun } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { X, ChevronRight, ChevronDown, Phone, MessageCircle, Moon, Sun, User, LogIn, LogOut, Search } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useThemeStore, THEME_META } from '@/store/themeStore';
+import { useAuthStore } from '@/store/authStore';
+import { useCustomerStore } from '@/store/customerStore';
+import { toast } from 'sonner';
 
 export default function MobileDrawer({ isOpen, onClose, categories = [], festivals = [], occasions = [] }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState('menu');
   const [expandedCats, setExpandedCats] = useState({});
   const [expandedGroup, setExpandedGroup] = useState('festivals');
+  const [drawerSearch, setDrawerSearch] = useState('');
   const theme = useThemeStore((state) => state.theme);
   const toggleTheme = useThemeStore((state) => state.toggleTheme);
 
-  if (!isOpen) return null;
+  const authInitialized = useAuthStore((state) => state.initialized);
+  const authLoading = useAuthStore((state) => state.loading);
+  const isSupabaseAuth = useAuthStore((state) => state.isAuthenticated);
+  const authUser = useAuthStore((state) => state.user);
+  const authLogout = useAuthStore((state) => state.logout);
+
+  const isCustomerAuth = useCustomerStore((state) => state.isAuthenticated);
+  const customer = useCustomerStore((state) => state.customer);
+  const customerLogout = useCustomerStore((state) => state.logout);
+
+  const isSignedIn = authInitialized && (isSupabaseAuth || isCustomerAuth);
+  const displayName = isSignedIn
+    ? customer?.name || authUser?.fullName || 'Valued Member'
+    : 'Guest User';
+
+  const handleDrawerLogout = async () => {
+    await Promise.allSettled([authLogout(), customerLogout()]);
+    toast.success('Signed out cleanly.');
+    onClose();
+    router.push('/');
+  };
+
+  // Prevent background scrolling & close on Escape while drawer is open
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  const handleDrawerSearch = (e) => {
+    e.preventDefault();
+    if (!drawerSearch.trim()) return;
+    router.push(`/search?q=${encodeURIComponent(drawerSearch.trim())}`);
+    setDrawerSearch('');
+    onClose();
+  };
 
   const toggleCategoryAccordion = (catId) => {
     setExpandedCats((prev) => ({ ...prev, [catId]: !prev[catId] }));
   };
 
   const mobileLinkClass = (active) =>
-    `block px-3.5 py-2.5 rounded transition-colors duration-200 ${
+    `block px-3.5 py-2.5 rounded-lg transition-colors duration-200 ${
       active
-        ? 'bg-[#FFFFFF] text-[#171717] border border-[#DDD6CA] font-medium'
-        : 'text-[#252525] dark:text-[#F8F5EF] hover:text-[#B69A69]'
+        ? 'bg-[var(--nav-blush-bg)] text-[var(--nav-burgundy)] dark:text-[var(--nav-active)] border border-[var(--nav-border-strong)] font-semibold'
+        : 'text-[var(--nav-text)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--nav-burgundy)] dark:hover:text-[var(--nav-active)]'
     }`;
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex lg:hidden">
+      {isOpen && (
+      <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation menu">
         {/* Scrim */}
         <motion.div
           initial={{ opacity: 0 }}
@@ -47,17 +96,17 @@ export default function MobileDrawer({ isOpen, onClose, categories = [], festiva
           animate={{ x: 0 }}
           exit={{ x: '-100%' }}
           transition={{ type: 'tween', duration: 0.35, ease: [0.2, 0.7, 0.2, 1] }}
-          className="relative w-4/5 max-w-sm bg-[var(--bg)] h-full shadow-2xl flex flex-col z-10 overflow-y-auto border-r border-[var(--border)]"
+          className="relative w-4/5 max-w-sm bg-[var(--nav-bg)] h-full shadow-2xl flex flex-col z-10 overflow-y-auto border-r border-[var(--nav-border)]"
         >
           {/* Shorter Mobile Combination Mark Logo Header */}
-          <div className="flex items-center justify-between px-5 py-4 bg-[#0A0908] border-b border-[rgba(212,175,55,0.25)]">
+          <div className="mc-drawer-header flex items-center justify-between px-5 py-4 bg-[var(--nav-bg)] border-b border-[var(--nav-border)] transition-colors duration-300">
             <Link
               href="/"
               onClick={onClose}
               aria-label="Muskan Collection — Since 2002 Home"
-              className="flex items-center gap-3 min-w-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-md"
+              className="flex items-center gap-3 min-w-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active)] rounded-md"
             >
-              <div className="w-11 h-11 rounded-full bg-[#0A0908] border border-[#D4AF37] overflow-hidden shrink-0 flex items-center justify-center">
+              <div className="w-11 h-11 rounded-full bg-[#0A0908] border border-[var(--nav-border-strong)] overflow-hidden shrink-0 flex items-center justify-center">
                 <Image
                   src="/logo/brand-emblem.jpg"
                   alt="Muskan Collection Logo"
@@ -70,7 +119,7 @@ export default function MobileDrawer({ isOpen, onClose, categories = [], festiva
                 <span className="font-serif text-[18px] font-semibold tracking-[0.18em] uppercase leading-tight mc-brand-title truncate">
                   Muskan
                 </span>
-                <span className="font-sans text-xs tracking-[0.22em] text-[#BDB5A8] uppercase mt-0.5 leading-none truncate">
+                <span className="font-sans text-xs tracking-[0.22em] text-[var(--nav-subtitle)] uppercase mt-0.5 leading-none truncate">
                   Collection · Since 2002
                 </span>
               </div>
@@ -78,22 +127,40 @@ export default function MobileDrawer({ isOpen, onClose, categories = [], festiva
             <button
               type="button"
               onClick={onClose}
-              className="w-10 h-10 grid place-items-center text-[#F5F1EA] hover:text-[#D4AF37] transition-colors"
+              className="w-10 h-10 grid place-items-center text-[var(--nav-text)] hover:text-[var(--nav-burgundy)] dark:hover:text-[var(--nav-active)] transition-colors"
               aria-label="Close menu"
             >
               <X className="w-5 h-5 stroke-[1.6]" />
             </button>
           </div>
 
+          {/* Search Bar Inside Drawer */}
+          <div className="px-4 py-3 border-b border-[var(--nav-border)] bg-[var(--nav-bg)]">
+            <form
+              onSubmit={handleDrawerSearch}
+              className="flex items-center gap-2 rounded-full border border-[var(--nav-border-strong)] bg-[var(--nav-search-bg)] px-3.5 py-2 focus-within:border-[var(--nav-active)]"
+            >
+              <Search className="w-4 h-4 text-[var(--nav-active-ink)] shrink-0" />
+              <input
+                type="search"
+                value={drawerSearch}
+                onChange={(e) => setDrawerSearch(e.target.value)}
+                placeholder="Search lehengas, sarees, couture..."
+                aria-label="Search boutique from menu"
+                className="mc-inline-search-input w-full text-xs border-0 bg-transparent shadow-none p-0 text-[var(--nav-text)] placeholder:text-[var(--nav-text-muted)] focus:outline-none focus:ring-0"
+              />
+            </form>
+          </div>
+
           {/* Menu / Categories Switcher */}
-          <div className="grid grid-cols-2 border-b border-[#DDD6CA] dark:border-[#2e2b26] text-xs tracking-[0.2em] uppercase">
+          <div className="grid grid-cols-2 border-b border-[var(--nav-border)] text-xs tracking-[0.2em] uppercase">
             <button
               type="button"
               onClick={() => setActiveTab('menu')}
               className={`py-3.5 text-center border-b-2 transition-colors ${
                 activeTab === 'menu'
-                  ? 'border-[#B69A69] text-[#171717] bg-[#FFFFFF] dark:bg-[#22201c] dark:text-[#FFFFFF]'
-                  : 'border-transparent text-[#252525]/70 dark:text-[#F8F5EF]/70'
+                  ? 'border-[var(--nav-active)] text-[var(--nav-burgundy)] dark:text-[var(--nav-active)] bg-[var(--nav-blush-bg)] font-semibold'
+                  : 'border-transparent text-[var(--nav-text-muted)]'
               }`}
             >
               Menu
@@ -103,8 +170,8 @@ export default function MobileDrawer({ isOpen, onClose, categories = [], festiva
               onClick={() => setActiveTab('categories')}
               className={`py-3.5 text-center border-b-2 transition-colors ${
                 activeTab === 'categories'
-                  ? 'border-[#B69A69] text-[#171717] bg-[#FFFFFF] dark:bg-[#22201c] dark:text-[#FFFFFF]'
-                  : 'border-transparent text-[#252525]/70 dark:text-[#F8F5EF]/70'
+                  ? 'border-[var(--nav-active)] text-[var(--nav-burgundy)] dark:text-[var(--nav-active)] bg-[var(--nav-blush-bg)] font-semibold'
+                  : 'border-transparent text-[var(--nav-text-muted)]'
               }`}
             >
               Categories
@@ -115,6 +182,81 @@ export default function MobileDrawer({ isOpen, onClose, categories = [], festiva
           <div className="flex-1 py-5 px-4 overflow-y-auto">
             {activeTab === 'menu' ? (
               <div className="space-y-1.5 text-sm">
+                {/* Account / Guest User Card */}
+                <div className="mb-3 p-3.5 rounded-xl border border-[var(--nav-border)] bg-[var(--nav-blush-bg)] flex items-center justify-between gap-3">
+                  <Link
+                    href={isSignedIn ? '/account' : '/login'}
+                    onClick={onClose}
+                    className="flex items-center gap-3 min-w-0 flex-1"
+                  >
+                    <div className="w-10 h-10 rounded-full border border-[#D4AF37]/50 bg-[#FFFFFF] dark:bg-[#0A0908] flex items-center justify-center shrink-0 text-[#171717] dark:text-[#F5F1EA] font-serif text-sm overflow-hidden">
+                      {isSignedIn && customer?.profilePhoto ? (
+                        <img
+                          src={customer.profilePhoto}
+                          alt={displayName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : isSignedIn ? (
+                        <span>
+                          {displayName
+                            .split(' ')
+                            .map((w) => w[0])
+                            .join('')
+                            .slice(0, 2)
+                            .toUpperCase()}
+                        </span>
+                      ) : (
+                        <User className="w-4 h-4 text-[#B69A69]" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#171717] dark:text-[#F8F5EF] truncate">
+                        {authInitialized || !authLoading ? displayName : 'Checking session...'}
+                      </p>
+                      <p className="text-[11px] text-[#77716B] dark:text-[#BDB5A8] truncate">
+                        {isSignedIn ? 'View My Profile & Orders' : 'Sign in to view My Profile'}
+                      </p>
+                    </div>
+                  </Link>
+
+                  {isSignedIn ? (
+                    <button
+                      type="button"
+                      onClick={handleDrawerLogout}
+                      title="Logout"
+                      aria-label="Logout"
+                      className="p-2 rounded-lg border border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors shrink-0"
+                    >
+                      <LogOut className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <Link
+                      href="/login"
+                      onClick={onClose}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#78172F] hover:bg-[#941C3C] text-[#FFF9F5] border border-[#D9B96E] text-[11px] font-medium uppercase tracking-wider shrink-0 transition-colors"
+                    >
+                      <LogIn className="w-3 h-3" />
+                      <span>Login</span>
+                    </Link>
+                  )}
+                </div>
+
+                {/* Main Navigation Highlights */}
+                <div className="pb-2 mb-2 border-b border-[var(--nav-border)] space-y-1">
+                  <p className="px-3.5 pt-1 pb-1 text-[10px] tracking-[0.2em] uppercase font-semibold text-[#B69A69]">
+                    Atelier
+                  </p>
+                  <Link href="/collections" onClick={onClose} className={mobileLinkClass(pathname === '/collections')}>
+                    Couture
+                  </Link>
+                  <Link href="/category/bridal" onClick={onClose} className={mobileLinkClass(pathname === '/category/bridal')}>
+                    Bridal Atelier
+                  </Link>
+                  <Link href="/#film" onClick={onClose} className={mobileLinkClass(false)}>
+                    Becoming Film ✦
+                  </Link>
+                </div>
+
                 <Link href="/" onClick={onClose} className={mobileLinkClass(pathname === '/')}>
                   Home
                 </Link>
@@ -234,6 +376,13 @@ export default function MobileDrawer({ isOpen, onClose, categories = [], festiva
                   >
                     Sale &amp; Offers
                   </Link>
+                  <Link
+                    href="/blogs"
+                    onClick={onClose}
+                    className={mobileLinkClass(pathname.startsWith('/blogs'))}
+                  >
+                    Fashion Journal &amp; Blogs
+                  </Link>
                   <Link href="/about" onClick={onClose} className={mobileLinkClass(pathname === '/about')}>
                     About Us
                   </Link>
@@ -309,7 +458,7 @@ export default function MobileDrawer({ isOpen, onClose, categories = [], festiva
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-full flex items-center justify-center gap-2 py-2.5 border border-[#DDD6CA] dark:border-[#2e2b26] bg-[#F8F5EF] dark:bg-[#171717] text-[#171717] dark:text-[#F8F5EF] hover:border-[#B69A69] text-xs tracking-[0.2em] uppercase transition-colors"
+              className="w-full flex items-center justify-center gap-2 py-2.5 border border-[var(--nav-border)] bg-[var(--nav-bg)] text-[var(--nav-text)] hover:border-[var(--nav-active)] hover:text-[var(--nav-active)] text-xs tracking-[0.2em] uppercase transition-colors"
             >
               {theme === 'dark' ? (
                 <>
@@ -345,6 +494,7 @@ export default function MobileDrawer({ isOpen, onClose, categories = [], festiva
           </div>
         </motion.div>
       </div>
+      )}
     </AnimatePresence>
   );
 }

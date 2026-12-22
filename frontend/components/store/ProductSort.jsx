@@ -24,13 +24,13 @@ export default function ProductSort({
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 py-3.5 border-y border-[#ddd5c9] mb-8">
+    <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 py-3.5 border-y border-[#ddd5c9] mb-8">
       {/* Filter Trigger & Count */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2.5 sm:gap-4">
         <button
           type="button"
           onClick={onOpenMobileFilter}
-          className={`inline-flex items-center gap-2 px-5 py-2 border cap text-xs transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 sm:px-5 py-2 border cap text-xs transition-colors cursor-pointer ${
             activeFilterCount > 0
               ? 'bg-[var(--btn)] text-[var(--btnink)] border-[var(--btn)]'
               : 'border-[var(--btn)] bg-transparent text-[var(--text-primary)] hover:bg-[var(--btn)] hover:text-[var(--btnink)]'
@@ -59,7 +59,7 @@ export default function ProductSort({
             id="sort-select"
             value={currentSort}
             onChange={handleSortChange}
-            className="py-2 px-3 border border-[var(--line)] bg-[var(--surface)] text-xs font-normal text-[var(--text-primary)] focus:border-[var(--text-primary)] focus:outline-none cursor-pointer"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl max-w-full py-2 px-2.5 sm:px-3 text-xs font-normal cursor-pointer"
           >
             <option value="newest">Newest First</option>
             <option value="popular">Most Popular</option>

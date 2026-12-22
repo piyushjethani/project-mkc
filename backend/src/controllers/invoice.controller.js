@@ -46,6 +46,17 @@ function isOrderOwnedByCustomer(order, customer) {
 // CUSTOMER ROUTES (requireCustomerAuth)
 // =========================================================================
 
+export async function ensureEligibleOrderInvoice(order) {
+  if (!order) return null;
+  if (order.invoice) return order.invoice;
+  const eligibleStatuses = new Set(['CONFIRMED', 'PROCESSING', 'DISPATCHED', 'DELIVERED']);
+  const isEligible =
+    eligibleStatuses.has(order.status) ||
+    String(order.paymentStatus || '').toUpperCase() === 'PAID';
+  if (!isEligible) return null;
+  return generateInvoiceForOrder(order.id, { enqueueEmail: false });
+}
+
 export const getCustomerInvoiceByOrder = async (req, res, next) => {
   try {
     const orderParam = String(req.params.orderId || '').trim();
@@ -64,14 +75,15 @@ export const getCustomerInvoiceByOrder = async (req, res, next) => {
       return sendError(res, { message: 'Invoice not found.', statusCode: 404 });
     }
 
-    if (!order.invoice) {
-      return sendError(res, { message: 'Invoice not yet generated for this order.', statusCode: 404 });
+    const invoice = await ensureEligibleOrderInvoice(order);
+    if (!invoice) {
+      return sendError(res, { message: 'Invoice is generated once the order is confirmed.', statusCode: 404 });
     }
 
     const storeSettings = await getOrInitStoreSettings();
     return sendSuccess(res, {
       data: {
-        invoice: serializeInvoiceForApi(order.invoice),
+        invoice: serializeInvoiceForApi(invoice),
         creditNote: serializeCreditNoteForApi(order.creditNotes?.[0] || null),
         storeSettings,
       },
@@ -81,7 +93,7 @@ export const getCustomerInvoiceByOrder = async (req, res, next) => {
   }
 };
 
-async function streamInvoiceDocumentPdf({ req, res, invoice }) {
+export async function streamInvoiceDocumentPdf({ req, res, invoice }) {
   const wantCreditNote = req.query.type === 'credit-note' && invoice.creditNotes?.[0];
   const storeSettings = await getOrInitStoreSettings();
 

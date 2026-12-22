@@ -21,24 +21,43 @@ export const deleteAddress = async (id) => {
   return api.delete(`/customer-account/addresses/${id}`);
 };
 
-// Orders & Cancellations
+// Orders, Tracking, Reorder & Cancellations
 export const getAccountOrders = async (params = {}) => {
   const query = new URLSearchParams();
   if (params.filter) query.set('filter', params.filter);
+  if (params.status) query.set('status', params.status);
   if (params.search) query.set('search', params.search);
+  if (params.dateFilter) query.set('dateFilter', params.dateFilter);
+  if (params.fromDate) query.set('fromDate', params.fromDate);
+  if (params.toDate) query.set('toDate', params.toDate);
+  if (params.sort) query.set('sort', params.sort);
+  if (params.page) query.set('page', String(params.page));
+  if (params.limit) query.set('limit', String(params.limit));
   const qs = query.toString();
-  const res = await api.get(`/customer-account/orders${qs ? `?${qs}` : ''}`);
+  const res = await api.get(`/orders/my-orders${qs ? `?${qs}` : ''}`);
   return res.data;
 };
 
-export const getAccountOrderDetail = async (orderNumber) => {
-  const res = await api.get(`/customer-account/orders/${encodeURIComponent(orderNumber)}`);
+export const getAccountOrderDetail = async (orderIdOrNumber) => {
+  const res = await api.get(`/orders/${encodeURIComponent(orderIdOrNumber)}`);
   return res.data;
 };
 
-export const cancelAccountOrder = async (orderNumber, payload) => {
-  const res = await api.post(`/customer-account/orders/${encodeURIComponent(orderNumber)}/cancel`, payload);
+export const getOrderLiveTracking = async (orderIdOrNumber, refresh = true) => {
+  const res = await api.get(
+    `/orders/${encodeURIComponent(orderIdOrNumber)}/tracking?refresh=${refresh ? '1' : '0'}`
+  );
   return res.data;
+};
+
+export const cancelAccountOrder = async (orderIdOrNumber, payload) => {
+  const res = await api.post(`/orders/${encodeURIComponent(orderIdOrNumber)}/cancel`, payload);
+  return res.data;
+};
+
+export const reorderAccountOrder = async (orderIdOrNumber) => {
+  const res = await api.post(`/orders/${encodeURIComponent(orderIdOrNumber)}/reorder`);
+  return res;
 };
 
 // Wishlist

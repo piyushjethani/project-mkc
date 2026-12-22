@@ -6,7 +6,7 @@ import {
   updateAdminCelebrityLook,
   deleteAdminCelebrityLook,
 } from '../controllers/celebrity-look.controller.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -15,7 +15,7 @@ router.get('/', getCelebrityLooks);
 
 // Admin Protected Routes
 export const adminCelebrityLookRouter = Router();
-adminCelebrityLookRouter.use(requireAuth);
+adminCelebrityLookRouter.use(requireAuth, requireAdmin);
 
 adminCelebrityLookRouter.get('/', getAdminCelebrityLooks);
 adminCelebrityLookRouter.post('/', createAdminCelebrityLook);

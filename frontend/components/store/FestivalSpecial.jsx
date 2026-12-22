@@ -7,7 +7,7 @@ export default function FestivalSpecial({ festivals = [] }) {
   if (!festivals || festivals.length === 0) return null;
 
   return (
-    <section className="py-[clamp(56px,9vw,112px)] px-4 sm:px-8 lg:px-14 bg-[var(--bg)] border-t border-[var(--line)] transition-colors duration-300">
+    <section className="py-[clamp(56px,9vw,112px)] px-4 sm:px-8 lg:px-14 bg-[#ffffff] border-t border-[var(--line)] transition-colors duration-300">
       <div className="max-w-7xl mx-auto">
         {/* Centered Editorial Heading */}
         <div className="text-center rv">
@@ -21,7 +21,7 @@ export default function FestivalSpecial({ festivals = [] }) {
         </div>
 
         {/* Editorial Portrait Cards Grid matching UI */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 mt-11 rv">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5 mt-11 rv">
           {festivals.slice(0, 8).map((f) => (
             <Link
               key={f.id}

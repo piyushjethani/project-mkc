@@ -8,6 +8,15 @@ import {
   resolveBankFromIfsc,
 } from '../utils/crypto.js';
 import { generateCreditNoteForOrder } from '../services/invoice.service.js';
+import { syncOrderLiveTracking } from '../services/courier.service.js';
+import { isNimbusPostConfigured } from '../services/nimbuspost.service.js';
+import {
+  ensureEligibleOrderInvoice,
+  streamInvoiceDocumentPdf,
+} from './invoice.controller.js';
+import { getOrInitStoreSettings } from '../services/invoice.service.js';
+import { serializeCreditNoteForApi, serializeInvoiceForApi } from '../services/invoice.service.js';
+import { computeDiscountedPrice } from '../utils/pricing.js';
 
 const MAX_SAVED_ADDRESSES = 5;
 const VALID_ADDRESS_LABELS = new Set(['Home', 'Work', 'Other']);
@@ -32,81 +41,295 @@ const FORBIDDEN_CARD_KEYS = [
   'cardPin',
 ];
 
-const computeDiscountedPrice = (basePrice, discountType, discountValue) => {
-  const base = Number(basePrice) || 0;
-  const val = Number(discountValue) || 0;
-  if (discountType === 'PERCENT' && val > 0) {
-    return Math.max(0, Math.round(base - (base * val) / 100));
+const buildOrderTrackingSteps = (order) => {
+  const status = String(order?.status || 'NEW').toUpperCase();
+  const ship = String(order?.shipmentStatus || '').toUpperCase();
+
+  const steps = [
+    { key: 'CONFIRMED', label: 'Order Confirmed' },
+    { key: 'PICKED_UP', label: 'Picked Up' },
+    { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery' },
+    { key: 'DELIVERED', label: 'Delivered' },
+  ];
+
+  let exceptionState = null;
+  if (ship.includes('RTO_DELIVERED') || ship.includes('RETURNED')) {
+    exceptionState = 'RETURNED';
+  } else if (
+    status === 'CANCELLED' &&
+    order?.cancellation?.refundStatus &&
+    ['INITIATED', 'COMPLETED'].includes(order.cancellation.refundStatus)
+  ) {
+    exceptionState = 'REFUNDED';
+  } else if (status === 'CANCELLED') {
+    exceptionState = 'CANCELLED';
+  } else if (ship.includes('FAILED') || ship.includes('UNDELIVERED') || ship.includes('RTO')) {
+    exceptionState = 'DELIVERY_FAILED';
   }
-  if (discountType === 'FLAT' && val > 0) {
-    return Math.max(0, Math.round(base - val));
+
+  let currentIndex = 0;
+  if (status === 'DELIVERED' || ship === 'DELIVERED') {
+    currentIndex = 3;
+  } else if (ship.includes('OUT_FOR_DELIVERY') || ship.includes('OUT FOR DELIVERY') || ship === 'OFD') {
+    currentIndex = 2;
+  } else if (
+    status === 'DISPATCHED' ||
+    ship.includes('PICKED_UP') ||
+    ship.includes('PICKED UP') ||
+    ship.includes('IN_TRANSIT') ||
+    ship === 'TRANSIT' ||
+    ship.includes('SHIPPED') ||
+    Boolean(order?.pickedUpAt)
+  ) {
+    currentIndex = 1;
   }
-  return base;
+
+  // Never show future steps as completed on cancelled/failed exceptions
+  const history = Array.isArray(order?.statusHistory) ? order.statusHistory : [];
+  if (exceptionState) {
+    const maxHistoricalStatus = history.reduce((acc, ev) => {
+      const s = String(ev.status || '').toUpperCase();
+      const ec = String(ev.eventCode || '').toUpperCase();
+      if (s === 'DELIVERED' || ec === 'DELIVERED') return Math.max(acc, 3);
+      if (ec.includes('OUT_FOR_DELIVERY')) return Math.max(acc, 2);
+      if (s === 'DISPATCHED' || ec.includes('PICKED_UP') || ec.includes('IN_TRANSIT')) {
+        return Math.max(acc, 1);
+      }
+      return acc;
+    }, 0);
+    currentIndex = maxHistoricalStatus;
+  }
+
+  return {
+    exceptionState,
+    currentIndex,
+    steps: steps.map((step, idx) => ({
+      ...step,
+      completed: exceptionState ? idx <= currentIndex : idx < currentIndex || (status === 'DELIVERED' && idx === 3),
+      current: !exceptionState && idx === currentIndex && status !== 'DELIVERED',
+      upcoming: idx > currentIndex,
+    })),
+  };
 };
 
-const formatOrderPayload = (order) => ({
-  id: order.id,
-  orderNumber: order.orderNumber,
-  customerName: order.customerName,
-  customerPhone: order.customerPhone,
-  customerEmail: order.customerEmail,
-  shippingAddress: order.shippingAddress,
-  city: order.city,
-  state: order.state,
-  pincode: order.pincode,
-  notes: order.notes,
-  subtotal: Number(order.subtotal),
-  discountAmount: Number(order.discountAmount),
-  deliveryCharge: Number(order.deliveryCharge),
-  total: Number(order.total),
-  couponCode: order.couponCode,
-  status: order.status,
-  canCancel: CANCELLABLE_STATUSES.has(order.status),
-  paymentMethod: order.paymentMethod || 'ONLINE',
-  paymentStatus: order.paymentStatus || 'PENDING',
-  courier: order.courier,
-  trackingNumber: order.trackingNumber,
-  trackingUrl: order.trackingUrl,
-  awbCode: order.awbCode,
-  shipmentStatus: order.shipmentStatus,
-  estimatedDelivery: order.estimatedDelivery,
-  pickedUpAt: order.pickedUpAt,
-  deliveredAt: order.deliveredAt,
-  createdAt: order.createdAt,
-  updatedAt: order.updatedAt,
-  items: (order.items || []).map((item) => ({
-    id: item.id,
-    productId: item.productId,
-    variantId: item.variantId,
-    productName: item.productName,
-    productSlug: item.product?.slug || null,
-    productSku: item.productSku,
-    colorName: item.colorName,
-    sizeName: item.sizeName,
-    productImage: item.productImage,
-    unitPrice: Number(item.unitPrice),
-    quantity: item.quantity,
-    subtotal: Number(item.subtotal),
-  })),
-  statusHistory: order.statusHistory || [],
-  cancellation: order.cancellation || null,
-  invoice: order.invoice
-    ? {
-        id: order.invoice.id,
-        invoiceNumber: order.invoice.invoiceNumber,
-        invoiceDate: order.invoice.invoiceDate,
-        emailStatus: order.invoice.emailStatus,
-        emailSentAt: order.invoice.emailSentAt,
+const buildSixStageOrderTimeline = (order) => {
+  const status = String(order?.status || 'NEW').toUpperCase();
+  const ship = String(order?.shipmentStatus || '').toUpperCase();
+
+  const stages = [
+    { key: 'PLACED', label: 'Order Placed' },
+    { key: 'CONFIRMED', label: 'Order Confirmed' },
+    { key: 'PROCESSING', label: 'Processing' },
+    { key: 'SHIPPED', label: 'Shipped' },
+    { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery' },
+    { key: 'DELIVERED', label: 'Delivered' },
+  ];
+
+  let exceptionState = null;
+  if (ship.includes('RTO_DELIVERED') || ship.includes('RETURNED')) {
+    exceptionState = 'RETURNED';
+  } else if (
+    status === 'CANCELLED' &&
+    order?.cancellation?.refundStatus &&
+    ['INITIATED', 'COMPLETED'].includes(order.cancellation.refundStatus)
+  ) {
+    exceptionState = 'REFUNDED';
+  } else if (status === 'CANCELLED') {
+    exceptionState = 'CANCELLED';
+  } else if (ship.includes('FAILED') || ship.includes('UNDELIVERED') || ship.includes('RTO')) {
+    exceptionState = 'DELIVERY_FAILED';
+  }
+
+  let reachedIndex = 0; // Order Placed is always reached once order exists
+  if (status === 'DELIVERED' || ship === 'DELIVERED') {
+    reachedIndex = 5;
+  } else if (ship.includes('OUT_FOR_DELIVERY') || ship.includes('OUT FOR DELIVERY') || ship === 'OFD') {
+    reachedIndex = 4;
+  } else if (
+    status === 'DISPATCHED' ||
+    ship.includes('PICKED_UP') ||
+    ship.includes('PICKED UP') ||
+    ship.includes('IN_TRANSIT') ||
+    ship === 'TRANSIT' ||
+    ship.includes('SHIPPED') ||
+    Boolean(order?.pickedUpAt)
+  ) {
+    reachedIndex = 3;
+  } else if (status === 'PROCESSING') {
+    reachedIndex = 2;
+  } else if (status === 'CONFIRMED') {
+    reachedIndex = 1;
+  }
+
+  const history = Array.isArray(order?.statusHistory) ? order.statusHistory : [];
+  if (exceptionState) {
+    const maxHistorical = history.reduce((acc, ev) => {
+      const s = String(ev.status || '').toUpperCase();
+      const ec = String(ev.eventCode || '').toUpperCase();
+      if (s === 'DELIVERED' || ec === 'DELIVERED') return Math.max(acc, 5);
+      if (ec.includes('OUT_FOR_DELIVERY') || ec === 'OFD') return Math.max(acc, 4);
+      if (s === 'DISPATCHED' || ec.includes('PICKED_UP') || ec.includes('IN_TRANSIT') || ec.includes('SHIPPED')) {
+        return Math.max(acc, 3);
       }
-    : null,
-  creditNote: order.creditNotes?.[0]
-    ? {
-        id: order.creditNotes[0].id,
-        creditNoteNumber: order.creditNotes[0].creditNoteNumber,
-        issuedAt: order.creditNotes[0].issuedAt,
+      if (s === 'PROCESSING') return Math.max(acc, 2);
+      if (s === 'CONFIRMED') return Math.max(acc, 1);
+      return acc;
+    }, 0);
+    reachedIndex = maxHistorical;
+  }
+
+  const timestampForStage = (key) => {
+    if (key === 'PLACED') return order?.createdAt || null;
+    if (key === 'DELIVERED') return order?.deliveredAt || null;
+    const match = history.find((ev) => {
+      const s = String(ev.status || '').toUpperCase();
+      const ec = String(ev.eventCode || '').toUpperCase();
+      if (key === 'CONFIRMED') return s === 'CONFIRMED' || ec === 'CONFIRMED';
+      if (key === 'PROCESSING') return s === 'PROCESSING' || ec === 'PROCESSING';
+      if (key === 'SHIPPED') {
+        return s === 'DISPATCHED' || ec.includes('PICKED_UP') || ec.includes('IN_TRANSIT') || ec.includes('SHIPPED');
       }
-    : null,
-});
+      if (key === 'OUT_FOR_DELIVERY') return ec.includes('OUT_FOR_DELIVERY') || ec === 'OFD';
+      return false;
+    });
+    if (match) return match.eventTimestamp || match.createdAt || null;
+    if (key === 'SHIPPED' && order?.pickedUpAt) return order.pickedUpAt;
+    return null;
+  };
+
+  return {
+    exceptionState,
+    currentIndex: reachedIndex,
+    stages: stages.map((st, idx) => ({
+      ...st,
+      completed: exceptionState ? idx <= reachedIndex : idx <= reachedIndex,
+      current: !exceptionState && idx === reachedIndex && status !== 'DELIVERED',
+      upcoming: idx > reachedIndex,
+      timestamp: idx <= reachedIndex ? timestampForStage(st.key) : null,
+    })),
+  };
+};
+
+const formatOrderPayload = (order) => {
+  const trackingSummary = buildOrderTrackingSteps(order);
+  const sixStageSummary = buildSixStageOrderTimeline(order);
+  const taxTotal =
+    order.invoice?.gstTotalPaise !== undefined && order.invoice?.gstTotalPaise !== null
+      ? Number(order.invoice.gstTotalPaise) / 100
+      : null;
+
+  const combinedHistory = [
+    ...(order.statusHistory || []).map((ev) => ({
+      id: ev.id,
+      status: ev.status,
+      description: ev.notes || ev.status,
+      notes: ev.notes,
+      location: ev.location || null,
+      eventCode: ev.eventCode || null,
+      source: ev.source || 'SYSTEM',
+      eventTimestamp: ev.eventTimestamp || ev.createdAt,
+      createdAt: ev.createdAt,
+    })),
+    ...(order.shipmentTrackingEvents || []).map((ev) => ({
+      id: `np-${ev.id}`,
+      status: ev.status || 'UPDATE',
+      description: ev.courierRemarks || ev.status,
+      notes: ev.courierRemarks || ev.status,
+      location: ev.location || null,
+      eventCode: ev.status || null,
+      source: 'NIMBUSPOST',
+      eventTimestamp: ev.eventDate || ev.createdAt,
+      createdAt: ev.createdAt,
+    })),
+  ].sort(
+    (a, b) =>
+      new Date(b.eventTimestamp || b.createdAt).getTime() -
+      new Date(a.eventTimestamp || a.createdAt).getTime()
+  );
+
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    customerName: order.customerName,
+    customerPhone: order.customerPhone,
+    customerEmail: order.customerEmail,
+    shippingAddress: order.shippingAddress,
+    billingAddress: order.billingAddress || order.shippingAddress,
+    city: order.city,
+    state: order.state,
+    pincode: order.pincode,
+    customerGstin: order.customerGstin || null,
+    notes: order.notes,
+    subtotal: Number(order.subtotal),
+    discountAmount: Number(order.discountAmount),
+    deliveryCharge: Number(order.deliveryCharge),
+    shippingSettingsSnapshot: order.shippingSettingsSnapshot || null,
+    taxTotal,
+    total: Number(order.total),
+    couponCode: order.couponCode,
+    status: order.status,
+    canCancel: false,
+    canReorder: (order.items || []).some((item) => Boolean(item.variantId)),
+    paymentMethod: order.paymentMethod || 'ONLINE',
+    paymentStatus: order.paymentStatus || 'PENDING',
+    razorpayOrderId: order.razorpayOrderId || null,
+    razorpayPaymentId: order.razorpayPaymentId || null,
+    courier: order.shipment?.courierName || order.courier,
+    trackingNumber: order.shipment?.awbNumber || order.trackingNumber,
+    trackingUrl: order.shipment?.trackingUrl || order.trackingUrl,
+    shipmentId: order.shipment?.nimbuspostShipmentId || order.shipmentId || null,
+    awbCode: order.shipment?.awbNumber || order.awbCode,
+    shipmentStatus: order.shipment?.shipmentStatus || order.shipmentStatus,
+    pickupStatus: order.shipment?.pickupStatus || null,
+    ndrStatus: order.shipment?.ndrStatus || null,
+    ndrReason: order.shipment?.ndrReason || null,
+    isRto: Boolean(order.shipment?.isRto),
+    estimatedDelivery: order.estimatedDelivery,
+    pickedUpAt: order.pickedUpAt,
+    deliveredAt: order.deliveredAt,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    trackingSteps: trackingSummary.steps,
+    orderTimelineStages: sixStageSummary.stages,
+    exceptionState: trackingSummary.exceptionState,
+    items: (order.items || []).map((item) => ({
+      id: item.id,
+      productId: item.productId,
+      variantId: item.variantId,
+      productName: item.productName,
+      productSlug: item.product?.slug || null,
+      productSku: item.productSku,
+      colorName: item.colorName,
+      sizeName: item.sizeName,
+      productImage: item.productImage,
+      hsnCode: item.hsnCode,
+      gstRate: Number(item.gstRate ?? 5),
+      unitPrice: Number(item.unitPrice),
+      quantity: item.quantity,
+      subtotal: Number(item.subtotal),
+    })),
+    statusHistory: combinedHistory,
+    cancellation: order.cancellation || null,
+    invoice: order.invoice
+      ? {
+          id: order.invoice.id,
+          invoiceNumber: order.invoice.invoiceNumber,
+          invoiceDate: order.invoice.invoiceDate,
+          emailStatus: order.invoice.emailStatus,
+          emailSentAt: order.invoice.emailSentAt,
+          gstTotal: taxTotal,
+          taxSummary: order.invoice.taxSummary || null,
+        }
+      : null,
+    creditNote: order.creditNotes?.[0]
+      ? {
+          id: order.creditNotes[0].id,
+          creditNoteNumber: order.creditNotes[0].creditNoteNumber,
+          issuedAt: order.creditNotes[0].issuedAt,
+        }
+      : null,
+  };
+};
 
 const syncCustomerPrimaryAddress = async (tx, customerId, addressRecord) => {
   if (!addressRecord) {
@@ -324,60 +547,269 @@ export const deleteAddress = async (req, res, next) => {
 // 2. CUSTOMER ORDERS & CANCELLATION
 // =========================================================================
 
+const CUSTOMER_ORDER_INCLUDE = {
+  items: {
+    include: {
+      product: { select: { slug: true } },
+    },
+  },
+  statusHistory: { orderBy: { createdAt: 'asc' } },
+  shipment: true,
+  shipmentTrackingEvents: { orderBy: { eventDate: 'asc' } },
+  cancellation: true,
+  invoice: {
+    select: {
+      id: true,
+      invoiceNumber: true,
+      invoiceDate: true,
+      emailStatus: true,
+      emailSentAt: true,
+      gstTotalPaise: true,
+      taxSummary: true,
+    },
+  },
+  creditNotes: {
+    orderBy: { createdAt: 'desc' },
+    take: 1,
+    select: { id: true, creditNoteNumber: true, issuedAt: true },
+  },
+};
+
+const getCustomerOwnershipWhere = (customer) => {
+  const clauses = [{ customerId: customer.id }];
+  if (customer.phone) {
+    // Phone is only a fallback for guest orders that were never linked to a customer account.
+    clauses.push({ AND: [{ customerId: null }, { customerPhone: customer.phone }] });
+  }
+  return { OR: clauses };
+};
+
+const findCustomerOwnedOrder = async (customer, orderRef, include = CUSTOMER_ORDER_INCLUDE) => {
+  const ref = String(orderRef || '').trim();
+  if (!ref) return null;
+  return prisma.order.findFirst({
+    where: {
+      AND: [
+        getCustomerOwnershipWhere(customer),
+        { OR: [{ id: ref }, { orderNumber: ref }] },
+      ],
+    },
+    include,
+  });
+};
+
+const buildOrderFilterClause = (filterKey) => {
+  const f = String(filterKey || 'all').toLowerCase();
+  if (f === 'active') {
+    return { status: { in: ['NEW', 'CONFIRMED', 'PROCESSING', 'DISPATCHED'] } };
+  }
+  if (f === 'pending') {
+    return { status: 'NEW' };
+  }
+  if (f === 'confirmed') {
+    return { status: 'CONFIRMED' };
+  }
+  if (f === 'processing') {
+    return { status: 'PROCESSING' };
+  }
+  if (f === 'shipped') {
+    return {
+      status: 'DISPATCHED',
+      NOT: {
+        OR: [
+          { shipmentStatus: { contains: 'OUT_FOR_DELIVERY' } },
+          { shipmentStatus: { contains: 'OUT FOR DELIVERY' } },
+          { shipmentStatus: 'OFD' },
+        ],
+      },
+    };
+  }
+  if (f === 'out_for_delivery' || f === 'out-for-delivery') {
+    return {
+      status: 'DISPATCHED',
+      OR: [
+        { shipmentStatus: { contains: 'OUT_FOR_DELIVERY' } },
+        { shipmentStatus: { contains: 'OUT FOR DELIVERY' } },
+        { shipmentStatus: 'OFD' },
+      ],
+    };
+  }
+  if (f === 'delivered') {
+    return { status: 'DELIVERED' };
+  }
+  if (f === 'cancelled') {
+    return { status: 'CANCELLED' };
+  }
+  if (f === 'returned') {
+    return {
+      OR: [
+        { shipmentStatus: { contains: 'RTO' } },
+        { shipmentStatus: { contains: 'RETURN' } },
+        { shipment: { isRto: true } },
+      ],
+    };
+  }
+  if (f === 'refunded') {
+    return {
+      OR: [
+        { paymentStatus: 'REFUNDED' },
+        { cancellation: { refundStatus: { in: ['INITIATED', 'COMPLETED'] } } },
+        { creditNotes: { some: {} } },
+      ],
+    };
+  }
+  if (f === 'returned_refunded') {
+    return {
+      OR: [
+        { shipmentStatus: { contains: 'RTO' } },
+        { shipmentStatus: { contains: 'RETURN' } },
+        { cancellation: { refundStatus: { in: ['INITIATED', 'COMPLETED'] } } },
+        { creditNotes: { some: {} } },
+      ],
+    };
+  }
+  return null;
+};
+
 export const getCustomerOrders = async (req, res, next) => {
   try {
-    const { filter = 'all', search = '' } = req.query;
+    const {
+      filter = 'all',
+      status = '',
+      search = '',
+      dateFilter = 'all',
+      fromDate = '',
+      toDate = '',
+      sort = 'newest',
+      page = '1',
+      limit = '10',
+    } = req.query;
 
-    const ownershipClauses = [{ customerId: req.customer.id }];
-    if (req.customer.phone) {
-      ownershipClauses.push({ customerPhone: req.customer.phone });
-    }
+    const baseOwnership = getCustomerOwnershipWhere(req.customer);
+    const where = { AND: [baseOwnership] };
 
-    const where = { AND: [{ OR: ownershipClauses }] };
-
-    if (filter === 'active') {
-      where.AND.push({ status: { in: ['NEW', 'CONFIRMED', 'PROCESSING', 'DISPATCHED'] } });
-    } else if (filter === 'delivered') {
-      where.AND.push({ status: 'DELIVERED' });
-    } else if (filter === 'cancelled') {
-      where.AND.push({ status: 'CANCELLED' });
+    const activeFilterClause = buildOrderFilterClause(status || filter);
+    if (activeFilterClause) {
+      where.AND.push(activeFilterClause);
     }
 
     const cleanSearch = String(search || '').trim();
     if (cleanSearch) {
-      where.AND.push({ orderNumber: { contains: cleanSearch } });
+      where.AND.push({
+        OR: [
+          { orderNumber: { contains: cleanSearch } },
+          { items: { some: { productName: { contains: cleanSearch } } } },
+        ],
+      });
     }
 
-    const orders = await prisma.order.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        items: {
-          include: {
-            product: { select: { slug: true } },
-          },
+    // Date filtering
+    const cleanDateFilter = String(dateFilter || 'all').trim().toLowerCase();
+    if (cleanDateFilter === '30d') {
+      const start = new Date();
+      start.setDate(start.getDate() - 30);
+      where.AND.push({ createdAt: { gte: start } });
+    } else if (cleanDateFilter === '3m') {
+      const start = new Date();
+      start.setMonth(start.getMonth() - 3);
+      where.AND.push({ createdAt: { gte: start } });
+    } else if (cleanDateFilter === '6m') {
+      const start = new Date();
+      start.setMonth(start.getMonth() - 6);
+      where.AND.push({ createdAt: { gte: start } });
+    } else if (/^\d{4}$/.test(cleanDateFilter)) {
+      const yr = Number(cleanDateFilter);
+      where.AND.push({
+        createdAt: {
+          gte: new Date(Date.UTC(yr, 0, 1, 0, 0, 0)),
+          lt: new Date(Date.UTC(yr + 1, 0, 1, 0, 0, 0)),
         },
-        statusHistory: { orderBy: { createdAt: 'asc' } },
-        cancellation: true,
-        invoice: {
-          select: {
-            id: true,
-            invoiceNumber: true,
-            invoiceDate: true,
-            emailStatus: true,
-            emailSentAt: true,
-          },
-        },
-        creditNotes: {
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-          select: { id: true, creditNoteNumber: true, issuedAt: true },
-        },
-      },
-    });
+      });
+    } else if (fromDate || toDate) {
+      const range = {};
+      if (fromDate) {
+        const d = new Date(fromDate);
+        if (!Number.isNaN(d.getTime())) range.gte = d;
+      }
+      if (toDate) {
+        const d = new Date(toDate);
+        if (!Number.isNaN(d.getTime())) {
+          d.setHours(23, 59, 59, 999);
+          range.lte = d;
+        }
+      }
+      if (Object.keys(range).length > 0) {
+        where.AND.push({ createdAt: range });
+      }
+    }
+
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
+    const skip = (pageNum - 1) * limitNum;
+    const orderDirection = String(sort).toLowerCase() === 'oldest' ? 'asc' : 'desc';
+
+    const [
+      total,
+      orders,
+      allCount,
+      activeCount,
+      pendingCount,
+      confirmedCount,
+      processingCount,
+      shippedCount,
+      ofdCount,
+      deliveredCount,
+      cancelledCount,
+      returnedCount,
+      refundedCount,
+    ] = await Promise.all([
+      prisma.order.count({ where }),
+      prisma.order.findMany({
+        where,
+        orderBy: { createdAt: orderDirection },
+        skip,
+        take: limitNum,
+        include: CUSTOMER_ORDER_INCLUDE,
+      }),
+      prisma.order.count({ where: baseOwnership }),
+      prisma.order.count({ where: { AND: [baseOwnership, buildOrderFilterClause('active')] } }),
+      prisma.order.count({ where: { AND: [baseOwnership, buildOrderFilterClause('pending')] } }),
+      prisma.order.count({ where: { AND: [baseOwnership, buildOrderFilterClause('confirmed')] } }),
+      prisma.order.count({ where: { AND: [baseOwnership, buildOrderFilterClause('processing')] } }),
+      prisma.order.count({ where: { AND: [baseOwnership, buildOrderFilterClause('shipped')] } }),
+      prisma.order.count({ where: { AND: [baseOwnership, buildOrderFilterClause('out_for_delivery')] } }),
+      prisma.order.count({ where: { AND: [baseOwnership, buildOrderFilterClause('delivered')] } }),
+      prisma.order.count({ where: { AND: [baseOwnership, buildOrderFilterClause('cancelled')] } }),
+      prisma.order.count({ where: { AND: [baseOwnership, buildOrderFilterClause('returned')] } }),
+      prisma.order.count({ where: { AND: [baseOwnership, buildOrderFilterClause('refunded')] } }),
+    ]);
+
+    const totalPages = Math.max(1, Math.ceil(total / limitNum));
 
     return sendSuccess(res, {
-      data: { orders: orders.map(formatOrderPayload) },
+      data: {
+        orders: orders.map(formatOrderPayload),
+        pagination: {
+          page: pageNum,
+          limit: limitNum,
+          total,
+          totalPages,
+          hasMore: pageNum < totalPages,
+        },
+        counts: {
+          all: allCount,
+          active: activeCount,
+          pending: pendingCount,
+          confirmed: confirmedCount,
+          processing: processingCount,
+          shipped: shippedCount,
+          out_for_delivery: ofdCount,
+          delivered: deliveredCount,
+          cancelled: cancelledCount,
+          returned: returnedCount,
+          refunded: refundedCount,
+        },
+      },
     });
   } catch (error) {
     next(error);
@@ -386,42 +818,8 @@ export const getCustomerOrders = async (req, res, next) => {
 
 export const getCustomerOrderDetail = async (req, res, next) => {
   try {
-    const { orderNumber } = req.params;
-
-    const ownershipClauses = [{ customerId: req.customer.id }];
-    if (req.customer.phone) {
-      ownershipClauses.push({ customerPhone: req.customer.phone });
-    }
-
-    const order = await prisma.order.findFirst({
-      where: {
-        orderNumber: orderNumber.trim(),
-        OR: ownershipClauses,
-      },
-      include: {
-        items: {
-          include: {
-            product: { select: { slug: true } },
-          },
-        },
-        statusHistory: { orderBy: { createdAt: 'asc' } },
-        cancellation: true,
-        invoice: {
-          select: {
-            id: true,
-            invoiceNumber: true,
-            invoiceDate: true,
-            emailStatus: true,
-            emailSentAt: true,
-          },
-        },
-        creditNotes: {
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-          select: { id: true, creditNoteNumber: true, issuedAt: true },
-        },
-      },
-    });
+    const orderRef = req.params.orderId || req.params.orderNumber;
+    const order = await findCustomerOwnedOrder(req.customer, orderRef);
 
     if (!order) {
       return sendError(res, { message: 'Order not found.', statusCode: 404 });
@@ -435,9 +833,235 @@ export const getCustomerOrderDetail = async (req, res, next) => {
   }
 };
 
-export const cancelCustomerOrder = async (req, res, next) => {
+export const getCustomerOrderTracking = async (req, res, next) => {
   try {
-    const { orderNumber } = req.params;
+    const orderRef = req.params.orderId || req.params.orderNumber;
+    const shouldRefresh = req.query.refresh !== '0';
+    let order = await findCustomerOwnedOrder(req.customer, orderRef);
+
+    if (!order) {
+      return sendError(res, { message: 'Order not found.', statusCode: 404 });
+    }
+
+    let syncResult = {
+      synced: false,
+      configured: Boolean(isNimbusPostConfigured()),
+      liveTrackingAvailable: false,
+      message: 'Showing stored order tracking history.',
+    };
+
+    if (shouldRefresh && order.status !== 'CANCELLED') {
+      syncResult = await syncOrderLiveTracking(order);
+      if (syncResult.synced) {
+        order = (await findCustomerOwnedOrder(req.customer, order.id)) || order;
+      }
+    }
+
+    const formatted = formatOrderPayload(order);
+
+    return sendSuccess(res, {
+      data: {
+        orderId: formatted.id,
+        orderNumber: formatted.orderNumber,
+        status: formatted.status,
+        shipmentStatus: formatted.shipmentStatus,
+        courier: formatted.courier,
+        trackingNumber: formatted.trackingNumber,
+        awbCode: formatted.awbCode,
+        shipmentId: formatted.shipmentId,
+        trackingUrl: formatted.trackingUrl,
+        estimatedDelivery: formatted.estimatedDelivery,
+        pickedUpAt: formatted.pickedUpAt,
+        deliveredAt: formatted.deliveredAt,
+        trackingSteps: formatted.trackingSteps,
+        orderTimelineStages: formatted.orderTimelineStages,
+        exceptionState: formatted.exceptionState,
+        trackingHistory: formatted.statusHistory,
+        trackingMeta: syncResult,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getCustomerOrderInvoiceEndpoint = async (req, res, next) => {
+  try {
+    const orderRef = req.params.orderId || req.params.orderNumber;
+    const order = await findCustomerOwnedOrder(req.customer, orderRef, {
+      items: { include: { product: { include: { category: true } } } },
+      invoice: true,
+      creditNotes: { orderBy: { createdAt: 'desc' }, take: 1 },
+    });
+
+    if (!order) {
+      return sendError(res, { message: 'Order not found.', statusCode: 404 });
+    }
+
+    const invoice = await ensureEligibleOrderInvoice(order);
+    if (!invoice) {
+      return sendError(res, {
+        message: 'Invoice becomes available once your order is confirmed.',
+        statusCode: 404,
+      });
+    }
+
+    if (req.query.download === '1' || req.query.download === 'true') {
+      const fullInvoice = await prisma.invoice.findUnique({
+        where: { id: invoice.id },
+        include: {
+          order: true,
+          creditNotes: { orderBy: { createdAt: 'desc' }, take: 1 },
+        },
+      });
+      return streamInvoiceDocumentPdf({ req, res, invoice: fullInvoice });
+    }
+
+    const storeSettings = await getOrInitStoreSettings();
+    return sendSuccess(res, {
+      data: {
+        invoice: serializeInvoiceForApi(invoice),
+        creditNote: serializeCreditNoteForApi(order.creditNotes?.[0] || null),
+        storeSettings,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const reorderCustomerOrder = async (req, res, next) => {
+  try {
+    const orderRef = req.params.orderId || req.params.orderNumber;
+    const order = await findCustomerOwnedOrder(req.customer, orderRef, {
+      items: true,
+    });
+
+    if (!order) {
+      return sendError(res, { message: 'Order not found.', statusCode: 404 });
+    }
+
+    let cart = await prisma.cart.findUnique({
+      where: { customerId: req.customer.id },
+      include: { items: true },
+    });
+    if (!cart) {
+      const cartToken = `cust-${req.customer.id}-${Date.now()}`;
+      cart = await prisma.cart.create({
+        data: { cartToken, customerId: req.customer.id },
+        include: { items: true },
+      });
+    }
+
+    const addedItems = [];
+    const unavailableItems = [];
+
+    for (const orderItem of order.items || []) {
+      if (!orderItem.variantId) {
+        unavailableItems.push({
+          productName: orderItem.productName,
+          reason: 'Variant is no longer cataloged.',
+        });
+        continue;
+      }
+
+      const variant = await prisma.productVariant.findUnique({
+        where: { id: orderItem.variantId },
+        include: {
+          product: {
+            include: {
+              images: { where: { isPrimary: true }, take: 1 },
+            },
+          },
+          color: true,
+          size: true,
+        },
+      });
+
+      if (
+        !variant ||
+        !variant.product ||
+        variant.product.deletedAt ||
+        variant.product.status !== 'PUBLISHED' ||
+        variant.stock <= 0
+      ) {
+        unavailableItems.push({
+          productName: orderItem.productName,
+          sizeName: orderItem.sizeName,
+          colorName: orderItem.colorName,
+          reason: 'Currently out of stock or unavailable.',
+        });
+        continue;
+      }
+
+      const existingCartItem = cart.items.find((ci) => ci.variantId === variant.id);
+      const desiredQty = (existingCartItem?.quantity || 0) + (orderItem.quantity || 1);
+      const finalQty = Math.min(desiredQty, variant.stock);
+
+      if (existingCartItem) {
+        await prisma.cartItem.update({
+          where: { id: existingCartItem.id },
+          data: { quantity: finalQty },
+        });
+      } else {
+        await prisma.cartItem.create({
+          data: {
+            cartId: cart.id,
+            productId: variant.productId,
+            variantId: variant.id,
+            quantity: finalQty,
+          },
+        });
+      }
+
+      addedItems.push({
+        productId: variant.productId,
+        variantId: variant.id,
+        productName: variant.product.name,
+        colorName: variant.color?.name || orderItem.colorName,
+        sizeName: variant.size?.name || orderItem.sizeName,
+        quantity: orderItem.quantity || 1,
+        unitPrice: computeDiscountedPrice(
+          variant.priceOverride
+            ? Number(variant.priceOverride)
+            : Number(variant.product.basePrice),
+          variant.product.discountType,
+          variant.product.discountValue
+        ),
+        image: variant.product.images?.[0]?.url || orderItem.productImage || null,
+      });
+    }
+
+    const updatedCartItems = await prisma.cartItem.findMany({
+      where: { cartId: cart.id },
+    });
+    const cartCount = updatedCartItems.reduce((sum, ci) => sum + ci.quantity, 0);
+
+    return sendSuccess(res, {
+      message:
+        addedItems.length > 0
+          ? `Added ${addedItems.length} item(s) from #${order.orderNumber} to your bag.`
+          : 'None of the items from this order are currently in stock.',
+      data: {
+        orderNumber: order.orderNumber,
+        addedCount: addedItems.length,
+        addedItems,
+        unavailableItems,
+        cartCount,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const cancelCustomerOrder = async (req, res, next) => {
+  return cancelCustomerOrderLegacy(req, res, next);
+};
+
+export const cancelCustomerOrderLegacy = async (req, res, next) => {
+  try {
+    const orderRef = req.params.orderId || req.params.orderNumber;
     const { reason, comment } = req.body;
 
     const cleanReason = String(reason || '').trim();
@@ -457,17 +1081,9 @@ export const cancelCustomerOrder = async (req, res, next) => {
       });
     }
 
-    const ownershipClauses = [{ customerId: req.customer.id }];
-    if (req.customer.phone) {
-      ownershipClauses.push({ customerPhone: req.customer.phone });
-    }
-
-    const order = await prisma.order.findFirst({
-      where: {
-        orderNumber: orderNumber.trim(),
-        OR: ownershipClauses,
-      },
-      include: { items: true, cancellation: true },
+    const order = await findCustomerOwnedOrder(req.customer, orderRef, {
+      items: true,
+      cancellation: true,
     });
 
     if (!order) {
@@ -523,6 +1139,8 @@ export const cancelCustomerOrder = async (req, res, next) => {
           orderId: order.id,
           status: 'CANCELLED',
           eventCode: 'CUSTOMER_CANCELLED',
+          source: 'CUSTOMER',
+          eventTimestamp: new Date(),
           notes: `Cancelled by customer · Reason: ${cleanReason}${cleanComment ? ` (${cleanComment})` : ''}`,
         },
       });
@@ -533,27 +1151,16 @@ export const cancelCustomerOrder = async (req, res, next) => {
           status: 'CANCELLED',
           shipmentStatus: 'CANCELLED',
         },
-        include: {
-          items: { include: { product: { select: { slug: true } } } },
-          statusHistory: { orderBy: { createdAt: 'asc' } },
-          cancellation: true,
-          invoice: {
-            select: {
-              id: true,
-              invoiceNumber: true,
-              invoiceDate: true,
-              emailStatus: true,
-              emailSentAt: true,
-            },
-          },
-          creditNotes: {
-            orderBy: { createdAt: 'desc' },
-            take: 1,
-            select: { id: true, creditNoteNumber: true, issuedAt: true },
-          },
-        },
+        include: CUSTOMER_ORDER_INCLUDE,
       });
     });
+
+    const restoredVariantIds = (order.items || []).map((i) => i.variantId).filter(Boolean);
+    if (restoredVariantIds.length > 0) {
+      import('../services/lowStockAlert.service.js')
+        .then(({ evaluateLowStockForVariants }) => evaluateLowStockForVariants(restoredVariantIds))
+        .catch((err) => console.warn('[LowStockAlert] Customer cancel hook error:', err?.message));
+    }
 
     // Generate Credit Note automatically if an invoice already exists for this order
     setImmediate(() => {
@@ -623,6 +1230,7 @@ const fetchHydratedWishlist = async (customerId) => {
         categoryName: p.category?.name || '',
         basePrice: Number(p.basePrice),
         price: effectivePrice,
+        showDiscountOnScreen: p.showDiscountOnScreen !== false,
         primaryImage: p.images?.[0]?.url || null,
         image: p.images?.[0]?.url || null,
         totalStock,
@@ -921,15 +1529,86 @@ export const lookupIfscBank = async (req, res, next) => {
 
 export const updateAccountSettings = async (req, res, next) => {
   try {
+    const body = req.body || {};
     const data = {};
-    if (typeof req.body.notifyEmailOrders === 'boolean') {
-      data.notifyEmailOrders = req.body.notifyEmailOrders;
+    if (typeof body.notifyEmailOrders === 'boolean') {
+      data.notifyEmailOrders = body.notifyEmailOrders;
     }
-    if (typeof req.body.notifySmsOrders === 'boolean') {
-      data.notifySmsOrders = req.body.notifySmsOrders;
+    if (typeof body.notifySmsOrders === 'boolean') {
+      data.notifySmsOrders = body.notifySmsOrders;
     }
-    if (typeof req.body.notifyOffers === 'boolean') {
-      data.notifyOffers = req.body.notifyOffers;
+
+    const granularEmailKeys = [
+      'notifyEmailNewProduct',
+      'notifyEmailNewOffer',
+      'notifyEmailPromo',
+    ];
+    const granularWhatsappKeys = [
+      'notifyWhatsappNewProduct',
+      'notifyWhatsappNewOffer',
+      'notifyWhatsappPromo',
+    ];
+
+    for (const key of [...granularEmailKeys, ...granularWhatsappKeys]) {
+      if (typeof body[key] === 'boolean') {
+        data[key] = body[key];
+      }
+    }
+
+    if (typeof body.notifyOffers === 'boolean') {
+      data.notifyOffers = body.notifyOffers;
+      // Only cascade legacy switch if granular email toggles were not explicitly provided
+      const hasGranular = granularEmailKeys.some((k) => typeof body[k] === 'boolean');
+      if (!hasGranular) {
+        data.notifyEmailNewProduct = body.notifyOffers;
+        data.notifyEmailNewOffer = body.notifyOffers;
+        data.notifyEmailPromo = body.notifyOffers;
+      }
+    }
+
+    if (body.whatsappNumber !== undefined) {
+      const cleanWa = String(body.whatsappNumber || '').replace(/\D/g, '');
+      if (body.whatsappNumber && cleanWa.length < 10) {
+        return sendError(res, {
+          message: 'Please provide a valid 10-digit or international WhatsApp number.',
+          statusCode: 400,
+        });
+      }
+      data.whatsappNumber = body.whatsappNumber ? String(body.whatsappNumber).trim() : null;
+    }
+
+    const now = new Date();
+    if (
+      data.notifyEmailNewProduct === true ||
+      data.notifyEmailNewOffer === true ||
+      data.notifyEmailPromo === true
+    ) {
+      data.emailUnsubscribedAt = null;
+      data.notifyOffers = true;
+      data.emailConsentAt = now;
+      data.consentSource = 'CUSTOMER_SETTINGS';
+    } else if (
+      data.notifyEmailNewProduct === false ||
+      data.notifyEmailNewOffer === false ||
+      data.notifyEmailPromo === false
+    ) {
+      data.consentSource = 'CUSTOMER_SETTINGS';
+    }
+
+    if (
+      data.notifyWhatsappNewProduct === true ||
+      data.notifyWhatsappNewOffer === true ||
+      data.notifyWhatsappPromo === true
+    ) {
+      data.whatsappOptOutAt = null;
+      data.whatsappConsentAt = now;
+      data.consentSource = 'CUSTOMER_SETTINGS';
+    } else if (
+      data.notifyWhatsappNewProduct === false ||
+      data.notifyWhatsappNewOffer === false ||
+      data.notifyWhatsappPromo === false
+    ) {
+      data.consentSource = 'CUSTOMER_SETTINGS';
     }
 
     const updated = await prisma.customer.update({
@@ -945,6 +1624,15 @@ export const updateAccountSettings = async (req, res, next) => {
         notifyEmailOrders: true,
         notifySmsOrders: true,
         notifyOffers: true,
+        whatsappNumber: true,
+        notifyEmailNewProduct: true,
+        notifyEmailNewOffer: true,
+        notifyEmailPromo: true,
+        notifyWhatsappNewProduct: true,
+        notifyWhatsappNewOffer: true,
+        notifyWhatsappPromo: true,
+        emailUnsubscribedAt: true,
+        whatsappOptOutAt: true,
         address: true,
         city: true,
         state: true,

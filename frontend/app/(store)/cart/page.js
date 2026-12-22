@@ -1,15 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { useCartStore } from '@/store/cartStore';
 import { useCustomerStore } from '@/store/customerStore';
+import { useAuthStore } from '@/store/authStore';
 import { formatINR } from '@/lib/utils';
 import { validateCoupon } from '@/services/order.service';
 import { checkDeliveryPincode } from '@/services/product.service';
+import { getSettings } from '@/services/settings.service';
+import { formatDeliveryLabel, previewDeliveryCharge } from '@/lib/shipping';
 import { toast } from 'sonner';
 
 export default function CartPage() {
@@ -20,6 +23,7 @@ export default function CartPage() {
   const clearCart = useCartStore((state) => state.clearCart);
   const getSubtotal = useCartStore((state) => state.getSubtotal);
   const isAuthenticated = useCustomerStore((state) => state.isAuthenticated);
+  const isSupabaseAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -28,19 +32,30 @@ export default function CartPage() {
   const [pincode, setPincode] = useState('');
   const [pincodeStatus, setPincodeStatus] = useState(null);
   const [isCheckingPincode, setIsCheckingPincode] = useState(false);
+  const [shippingSettings, setShippingSettings] = useState(null);
+
+  useEffect(() => {
+    getSettings()
+      .then((s) => {
+        if (s) setShippingSettings(s);
+      })
+      .catch(() => {});
+  }, []);
 
   const subtotal = getSubtotal();
-  const freeShippingThreshold = 25000;
-  const isFreeShipping = subtotal >= freeShippingThreshold;
-  const shippingCharge = isFreeShipping || items.length === 0 ? 0 : 250;
+  const deliveryPreview = previewDeliveryCharge({ items, settings: shippingSettings });
+  const freeShippingEnabled = Boolean(deliveryPreview.freeShippingEnabled);
+  const freeShippingThreshold = deliveryPreview.freeShippingThreshold;
+  const isFreeShipping = deliveryPreview.isFreeShipping;
+  const shippingCharge = items.length === 0 ? 0 : deliveryPreview.deliveryCharge;
   const discountAmount = appliedCoupon ? appliedCoupon.discountAmount : 0;
   const grandTotal = Math.max(0, subtotal - discountAmount + shippingCharge);
-  const neededForFreeShipping = Math.max(0, freeShippingThreshold - subtotal);
+  const neededForFreeShipping = deliveryPreview.amountRemainingForFreeShipping;
 
   const handleProceedToCheckout = () => {
-    if (!isAuthenticated) {
-      toast.info('Please sign in to your account to book your order.');
-      router.push('/auth?redirect=/checkout');
+    if (!isAuthenticated && !isSupabaseAuthenticated) {
+      toast.info('Please sign in to your account to proceed to checkout.');
+      router.push('/login?redirect=/checkout');
       return;
     }
     router.push('/checkout');
@@ -120,7 +135,7 @@ export default function CartPage() {
   }
 
   return (
-    <div className="bg-[var(--bg2)] min-h-screen py-10 sm:py-14 transition-colors duration-300">
+    <div className="bg-[var(--bg2)] min-h-screen pt-10 pb-24 lg:py-14 transition-colors duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-14">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 mb-6">
@@ -271,7 +286,7 @@ export default function CartPage() {
                     value={pincode}
                     onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
                     placeholder="Enter 6-digit PIN (e.g. 400001)"
-                    className="flex-1 px-3.5 py-2.5 text-xs border border-[var(--ink)]/55 bg-transparent text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl flex-1 px-3.5 py-2.5 text-xs"
                   />
                   <button
                     type="submit"
@@ -331,7 +346,7 @@ export default function CartPage() {
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                       placeholder="FIRST10"
-                      className="w-full px-3.5 py-2.5 text-xs uppercase tracking-wider border border-[var(--ink)]/55 bg-transparent text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl w-full px-3.5 py-2.5 text-xs uppercase tracking-wider"
                     />
                     <button
                       type="submit"
@@ -359,17 +374,25 @@ export default function CartPage() {
                 </div>
 
                 <div className="flex justify-between text-[var(--mute)]">
-                  <span>Shipping</span>
-                  <span className="text-[var(--ink)]">
-                    {isFreeShipping ? 'Free' : formatINR(shippingCharge)}
+                  <span>Delivery Charges</span>
+                  <span className={isFreeShipping ? 'text-emerald-700 font-medium' : 'text-[var(--ink)]'}>
+                    {formatDeliveryLabel(shippingCharge)}
                   </span>
                 </div>
+                {freeShippingEnabled && !isFreeShipping && neededForFreeShipping > 0 && (
+                  <p className="text-[11px] text-[var(--mute)]">
+                    Add {formatINR(neededForFreeShipping)} more for free delivery
+                  </p>
+                )}
               </div>
 
               {/* Total */}
               <div className="pt-4 pb-5">
                 <div className="flex justify-between items-baseline">
-                  <span className="text-sm font-medium text-[var(--ink)]">Total</span>
+                  <div>
+                    <span className="text-sm font-medium text-[var(--ink)] block">Total</span>
+                    <span className="text-[11px] text-[var(--mute)]">Inclusive of all taxes (GST)</span>
+                  </div>
                   <span className="text-base sm:text-lg font-medium text-[var(--ink)]">
                     {formatINR(grandTotal)}
                   </span>

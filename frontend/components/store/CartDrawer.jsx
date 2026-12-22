@@ -8,8 +8,11 @@ import { X, ShoppingBag } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCartStore } from '@/store/cartStore';
 import { useCustomerStore } from '@/store/customerStore';
+import { useAuthStore } from '@/store/authStore';
 import { formatINR } from '@/lib/utils';
 import { validateCoupon } from '@/services/order.service';
+import { getSettings } from '@/services/settings.service';
+import { formatDeliveryLabel, previewDeliveryCharge } from '@/lib/shipping';
 import { toast } from 'sonner';
 
 export default function CartDrawer() {
@@ -21,18 +24,30 @@ export default function CartDrawer() {
   const removeItem = useCartStore((state) => state.removeItem);
   const getSubtotal = useCartStore((state) => state.getSubtotal);
   const isAuthenticated = useCustomerStore((state) => state.isAuthenticated);
+  const isSupabaseAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
+  const [shippingSettings, setShippingSettings] = useState(null);
+
+  useEffect(() => {
+    getSettings()
+      .then((s) => {
+        if (s) setShippingSettings(s);
+      })
+      .catch(() => {});
+  }, []);
 
   const subtotal = getSubtotal();
-  const freeShippingThreshold = 25000;
-  const isFreeShipping = subtotal >= freeShippingThreshold;
-  const shippingCharge = isFreeShipping || items.length === 0 ? 0 : 250;
+  const deliveryPreview = previewDeliveryCharge({ items, settings: shippingSettings });
+  const freeShippingEnabled = Boolean(deliveryPreview.freeShippingEnabled);
+  const freeShippingThreshold = deliveryPreview.freeShippingThreshold;
+  const isFreeShipping = deliveryPreview.isFreeShipping;
+  const shippingCharge = items.length === 0 ? 0 : deliveryPreview.deliveryCharge;
   const discountAmount = appliedCoupon ? appliedCoupon.discountAmount : 0;
   const grandTotal = Math.max(0, subtotal - discountAmount + shippingCharge);
-  const neededForFreeShipping = Math.max(0, freeShippingThreshold - subtotal);
+  const neededForFreeShipping = deliveryPreview.amountRemainingForFreeShipping;
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -66,9 +81,9 @@ export default function CartDrawer() {
 
   const handleCheckoutClick = () => {
     closeCart();
-    if (!isAuthenticated) {
-      toast.info('Please sign in to your account to book your order.');
-      router.push('/auth?redirect=/checkout');
+    if (!isAuthenticated && !isSupabaseAuthenticated) {
+      toast.info('Please sign in to your account to proceed to checkout.');
+      router.push('/login?redirect=/checkout');
       return;
     }
     router.push('/checkout');
@@ -115,9 +130,9 @@ export default function CartDrawer() {
           <div className="py-3 border-b border-[var(--line)] text-xs">
             {isFreeShipping ? (
               <p className="text-[var(--ink)] text-center cap text-xs">
-                Complimentary Pan-India Delivery Unlocked
+                Free Delivery Unlocked
               </p>
-            ) : (
+            ) : freeShippingEnabled && freeShippingThreshold > 0 ? (
               <div>
                 <p className="text-[var(--mute)] text-center font-light">
                   Add <strong className="text-[var(--ink)] font-normal">{formatINR(neededForFreeShipping)}</strong> more for{' '}
@@ -126,10 +141,14 @@ export default function CartDrawer() {
                 <div className="w-full h-[2px] bg-[var(--line)] mt-2 overflow-hidden">
                   <div
                     className="h-full bg-[var(--gold)] transition-all duration-300"
-                    style={{ width: `${Math.min(100, (subtotal / freeShippingThreshold) * 100)}%` }}
+                    style={{ width: `${Math.min(100, (subtotal / Math.max(1, freeShippingThreshold)) * 100)}%` }}
                   />
                 </div>
               </div>
+            ) : (
+              <p className="text-[var(--mute)] text-center font-light">
+                Delivery Charges: <strong className="text-[var(--ink)] font-normal">{formatDeliveryLabel(shippingCharge)}</strong>
+              </p>
             )}
           </div>
 
@@ -249,7 +268,7 @@ export default function CartDrawer() {
                     value={couponCode}
                     onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                     placeholder="COUPON CODE"
-                    className="px-3 py-2 text-xs uppercase tracking-wider border border-[var(--ink)]/55 bg-transparent text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl px-3 py-2 text-xs uppercase tracking-wider"
                   />
                   <button
                     type="submit"
@@ -273,8 +292,10 @@ export default function CartDrawer() {
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <span>Shipping</span>
-                  <span className="text-[var(--ink)]">{isFreeShipping ? 'Free' : formatINR(shippingCharge)}</span>
+                  <span>Delivery Charges</span>
+                  <span className={isFreeShipping ? 'text-emerald-700 font-medium' : 'text-[var(--ink)]'}>
+                    {formatDeliveryLabel(shippingCharge)}
+                  </span>
                 </div>
                 <div className="flex justify-between items-center pt-2 border-t border-[var(--ink)]/45">
                   <span className="text-xs font-medium text-[var(--ink)]">Total</span>

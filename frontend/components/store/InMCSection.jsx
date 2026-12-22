@@ -48,7 +48,37 @@ export const CELEBRITY_LOOKS = [
 ];
 
 export default function InMCSection({ looks }) {
-  const items = looks && looks.length > 0 ? looks : CELEBRITY_LOOKS;
+  const [liveLooks, setLiveLooks] = useState(
+    Array.isArray(looks) && looks.length > 0 ? looks : []
+  );
+
+  useEffect(() => {
+    if (Array.isArray(looks) && looks.length > 0) {
+      setLiveLooks(looks);
+    }
+  }, [looks]);
+
+  useEffect(() => {
+    let active = true;
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+    fetch(`${apiUrl}/celebrity-looks`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.success || !Array.isArray(json.data)) return;
+        if (json.data.length > 0) {
+          setLiveLooks(json.data);
+        }
+      })
+      .catch(() => {
+        // Keep SSR/fallback looks silently on transient network error
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const items = liveLooks.length > 0 ? liveLooks : CELEBRITY_LOOKS;
   const count = items.length;
   const [step, setStep] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -124,7 +154,7 @@ export default function InMCSection({ looks }) {
     <section
       id="house"
       aria-label="In MC - Seen on Icons"
-      className="w-full py-[clamp(56px,8vw,110px)] px-4 sm:px-8 lg:px-14 bg-[var(--bg)] relative overflow-hidden select-none transition-colors duration-300"
+      className="w-full py-[clamp(56px,8vw,110px)] px-4 sm:px-8 lg:px-14 bg-[#ffffff] relative overflow-hidden select-none transition-colors duration-300"
     >
       <div className="max-w-7xl mx-auto">
         {/* Aurelia Atelier Centered Serif Heading + Muted Subtitle */}
@@ -224,15 +254,33 @@ export default function InMCSection({ looks }) {
                       isCenter ? 'shadow-rose' : ''
                     }`}
                   >
-                    <Image
-                      src={item.imageUrl || item.image}
-                      alt={item.celebrity}
-                      fill
-                      unoptimized={(item.imageUrl || item.image || '').startsWith('/uploads')}
-                      sizes="(max-width: 640px) 240px, (max-width: 768px) 290px, 350px"
-                      priority={isCenter}
-                      className="object-cover object-top transition-transform duration-700"
-                    />
+                    {(() => {
+                      const imgSrc = item.imageUrl || item.image || '/images/in-mc/ananya-navya.jpg';
+                      const shouldSkipOpt =
+                        imgSrc.startsWith('/uploads') ||
+                        imgSrc.startsWith('http://localhost') ||
+                        imgSrc.startsWith('http://127.0.0.1') ||
+                        imgSrc.startsWith('data:');
+                      return (
+                        <Image
+                          src={imgSrc}
+                          alt={item.celebrity || 'In MC Look'}
+                          fill
+                          unoptimized={shouldSkipOpt}
+                          sizes="(max-width: 640px) 240px, (max-width: 768px) 290px, 350px"
+                          priority={isCenter}
+                          className="object-cover object-top transition-transform duration-700"
+                        />
+                      );
+                    })()}
+                    {item.tag && (
+                      <>
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
+                        <span className="absolute bottom-3 left-3 z-10 inline-flex items-center px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-sm border border-white/15 text-[10px] uppercase tracking-[0.14em] text-white/95 font-medium">
+                          {item.tag}
+                        </span>
+                      </>
+                    )}
                   </div>
 
                   {/* Minimal Uppercase .cap Celebrity Label */}

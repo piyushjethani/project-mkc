@@ -6,7 +6,7 @@ import {
   updateAdminBanner,
   deleteAdminBanner,
 } from '../controllers/banner.controller.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -15,7 +15,7 @@ router.get('/', getBanners);
 
 // Admin Protected Banner Routes
 export const adminBannerRouter = Router();
-adminBannerRouter.use(requireAuth);
+adminBannerRouter.use(requireAuth, requireAdmin);
 
 adminBannerRouter.get('/', getAdminBanners);
 adminBannerRouter.post('/', createAdminBanner);

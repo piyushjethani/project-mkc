@@ -219,8 +219,8 @@ Phase	Scope	"Done" means
 [ ] The design visibly matches the supplied screenshots (colors, serif headings, arch category tiles, burgundy header/footer, filter sidebar, product page layout, admin dashboard).
 Begin with Phase 0 now. Do not write feature code until I approve the plan.DATABASE_URL=mysql://root:root123@localhost:3307/muskancollection
 CLOUDINARY_CLOUD_NAME=muskancollection
-CLOUDINARY_API_KEY=597181925269528
-CLOUDINARY_API_SECRET=GxUjDLUKwlD9Fx0TOuejxU84P-M
+CLOUDINARY_API_KEY=YOUR_CLOUDINARY_API_KEY
+CLOUDINARY_API_SECRET=REPLACE_WITH_CLOUDINARY_API_SECRET
 </USER_REQUEST>
 <ADDITIONAL_METADATA>
 The current local time is: 2026-11-15T12:13:48+05:30.

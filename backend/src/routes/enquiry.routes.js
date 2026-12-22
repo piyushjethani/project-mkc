@@ -5,7 +5,7 @@ import {
   updateEnquiryStatus,
   deleteEnquiry,
 } from '../controllers/enquiry.controller.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { enquiryLimiter } from '../middleware/rateLimiter.js';
 
 const router = Router();
@@ -15,7 +15,7 @@ router.post('/', enquiryLimiter, createEnquiry);
 
 // Admin Protected Enquiry Routes
 export const adminEnquiryRouter = Router();
-adminEnquiryRouter.use(requireAuth);
+adminEnquiryRouter.use(requireAuth, requireAdmin);
 
 adminEnquiryRouter.get('/', getAdminEnquiries);
 adminEnquiryRouter.patch('/:id', updateEnquiryStatus);

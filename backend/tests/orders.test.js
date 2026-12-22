@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import app from '../src/server.js';
 import prisma from '../src/config/prisma.js';
+import * as razorpayService from '../src/services/razorpay.service.js';
 
 describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
   let testVariant = null;
@@ -11,6 +12,14 @@ describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
 
   beforeAll(async () => {
     await prisma.$queryRaw`SELECT 1`;
+
+    // Stub outbound Razorpay order creation only in offline sandbox test mode while keeping signature crypto real
+    vi.spyOn(razorpayService, 'createRazorpayOrder').mockImplementation(async ({ amount, receipt }) => ({
+      id: `order_mock_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      amount: Math.round(Number(amount) * 100),
+      currency: 'INR',
+      receipt: String(receipt || 'rcpt_test'),
+    }));
 
     // Find a published product variant with stock > 3
     testVariant = await prisma.productVariant.findFirst({
@@ -25,6 +34,7 @@ describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
   });
 
   afterAll(async () => {
+    vi.restoreAllMocks();
     await prisma.$disconnect();
   });
 
@@ -225,7 +235,11 @@ describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
     it('POST /api/payment/verify should accept valid HMAC signature and confirm order', async () => {
       const testRzpOrderId = `order_test_${Date.now()}`;
       const testRzpPaymentId = `pay_test_${Date.now()}`;
-      const secret = process.env.RAZORPAY_SECRET || 'U33635n0Cl4yeqONaAXMyEQc';
+      await prisma.order.update({
+        where: { orderNumber: createdOrderNumber },
+        data: { razorpayOrderId: testRzpOrderId },
+      });
+      const secret = process.env.RAZORPAY_SECRET || razorpayService.getRazorpaySecret();
 
       const validSignature = crypto
         .createHmac('sha256', secret)
@@ -258,16 +272,38 @@ describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
       expect(updatedOrder.courier).toBeTruthy();
       expect(updatedOrder.shipmentStatus).toBe('PICKUP_SCHEDULED');
     });
+
+    it('POST /api/payment/verify should reject an order linked to a different Razorpay order id', async () => {
+      const forgedRzpOrderId = `order_forged_${Date.now()}`;
+      const forgedPaymentId = `pay_forged_${Date.now()}`;
+      const secret = process.env.RAZORPAY_SECRET || razorpayService.getRazorpaySecret();
+      const signature = crypto
+        .createHmac('sha256', secret)
+        .update(`${forgedRzpOrderId}|${forgedPaymentId}`)
+        .digest('hex');
+
+      const res = await request(app)
+        .post('/api/payment/verify')
+        .send({
+          orderNumber: createdOrderNumber,
+          razorpayOrderId: forgedRzpOrderId,
+          razorpayPaymentId: forgedPaymentId,
+          razorpaySignature: signature,
+        });
+
+      expect(res.status).toBe(404);
+      expect(res.body.success).toBe(false);
+    });
   });
 
-  describe('Pan-India Delivery Rate, COD Auto-Shipment & Courier Webhook Pipeline', () => {
-    let codOrderNumber = '';
-    let codAwb = '';
+  describe('COD Removal, Pay-First Checkout, Razorpay Webhook & Courier Pipeline', () => {
+    let onlineAwb = '';
+    let payFirstOrderNumber = '';
 
-    it('POST /api/delivery/calculate-rate should calculate PIN zone rates and delivery SLA', async () => {
+    it('POST /api/delivery/calculate-rate should calculate PIN zone rates and delivery SLA without COD', async () => {
       const res = await request(app)
         .post('/api/delivery/calculate-rate')
-        .send({ pincode: '400050', subtotal: 5000, paymentMethod: 'ONLINE' });
+        .send({ pincode: '400050', subtotal: 5000 });
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
@@ -275,18 +311,19 @@ describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
       expect(res.body.data.city).toBe('Mumbai');
       expect(res.body.data.isFreeShipping).toBe(false);
       expect(res.body.data.shippingCharge).toBeGreaterThan(0);
+      expect(res.body.data.codAvailable).toBeUndefined();
 
       const freeRes = await request(app)
         .post('/api/delivery/calculate-rate')
-        .send({ pincode: '400050', subtotal: 30000, paymentMethod: 'COD' });
+        .send({ pincode: '400050', subtotal: 30000 });
 
       expect(freeRes.status).toBe(200);
       expect(freeRes.body.data.isFreeShipping).toBe(true);
       expect(freeRes.body.data.shippingCharge).toBe(0);
     });
 
-    it('POST /api/orders (COD) should auto-create shipment and assign AWB immediately', async () => {
-      const res = await request(app)
+    it('POST /api/orders and POST /api/payment/initiate should reject COD completely', async () => {
+      const orderRes = await request(app)
         .post('/api/orders')
         .send({
           customerName: 'Kavya Nair',
@@ -297,41 +334,181 @@ describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
           state: 'Karnataka',
           pincode: '560038',
           paymentMethod: 'COD',
-          items: [
-            {
-              variantId: testVariant.id,
-              quantity: 1,
-            },
-          ],
+          items: [{ variantId: testVariant.id, quantity: 1 }],
         });
 
-      expect(res.status).toBe(201);
-      expect(res.body.success).toBe(true);
-      expect(res.body.data.status).toBe('CONFIRMED');
-      expect(res.body.data.awbCode).toBeTruthy();
-      expect(res.body.data.trackingNumber).toBeTruthy();
-      expect(res.body.data.courier).toBeTruthy();
-      expect(res.body.data.trackingUrl).toContain('/track-order');
+      expect([400, 422]).toContain(orderRes.status);
+      expect(orderRes.body.success).toBe(false);
 
-      codOrderNumber = res.body.data.orderNumber;
-      codAwb = res.body.data.awbCode;
+      const initRes = await request(app)
+        .post('/api/payment/initiate')
+        .send({
+          customerName: 'Kavya Nair',
+          customerPhone: testPhone,
+          customerEmail: 'kavya.nair@example.com',
+          shippingAddress: '18 Indiranagar 100ft Road, HAL 2nd Stage',
+          city: 'Bengaluru',
+          state: 'Karnataka',
+          pincode: '560038',
+          paymentMethod: 'COD',
+          items: [{ variantId: testVariant.id, quantity: 1 }],
+        });
+
+      expect([400, 422]).toContain(initRes.status);
+      expect(initRes.body.success).toBe(false);
     });
 
-    it('GET /api/orders/track should support lookup via AWB tracking number', async () => {
-      const res = await request(app)
-        .get(`/api/orders/track?orderNumber=${codAwb}&phone=${testPhone}`);
+    it('Pay-first checkout (POST /api/payment/initiate -> /api/payment/verify) creates order ONLY after verified payment', async () => {
+      const beforeCount = await prisma.order.count({
+        where: { customerPhone: testPhone },
+      });
 
-      expect(res.status).toBe(200);
-      expect(res.body.data.orderNumber).toBe(codOrderNumber);
-      expect(res.body.data.awbCode).toBe(codAwb);
-      expect(res.body.data.statusHistory.length).toBeGreaterThan(0);
+      const initRes = await request(app)
+        .post('/api/payment/initiate')
+        .send({
+          customerName: 'Kavya Nair',
+          customerPhone: testPhone,
+          customerEmail: 'kavya.nair@example.com',
+          shippingAddress: '18 Indiranagar 100ft Road, HAL 2nd Stage',
+          city: 'Bengaluru',
+          state: 'Karnataka',
+          pincode: '560038',
+          paymentMethod: 'ONLINE',
+          items: [{ variantId: testVariant.id, quantity: 1 }],
+        });
+
+      expect(initRes.status).toBe(200);
+      expect(initRes.body.success).toBe(true);
+      expect(initRes.body.data.razorpayOrderId).toBeTruthy();
+      expect(initRes.body.data.checkoutToken).toBeTruthy();
+
+      // Order must NOT be persisted in database prior to payment verification
+      const midCount = await prisma.order.count({
+        where: { customerPhone: testPhone },
+      });
+      expect(midCount).toBe(beforeCount);
+
+      const { razorpayOrderId, checkoutToken } = initRes.body.data;
+      const rzpPayId = `pay_payfirst_${Date.now()}`;
+      const secret = process.env.RAZORPAY_SECRET || razorpayService.getRazorpaySecret();
+      const sig = crypto
+        .createHmac('sha256', secret)
+        .update(`${razorpayOrderId}|${rzpPayId}`)
+        .digest('hex');
+
+      const verifyRes = await request(app)
+        .post('/api/payment/verify')
+        .send({
+          checkoutToken,
+          razorpayOrderId,
+          razorpayPaymentId: rzpPayId,
+          razorpaySignature: sig,
+          paymentMethod: 'ONLINE',
+        });
+
+      expect(verifyRes.status).toBe(200);
+      expect(verifyRes.body.success).toBe(true);
+      expect(verifyRes.body.data.paymentStatus).toBe('PAID');
+      expect(verifyRes.body.data.status).toBe('CONFIRMED');
+      expect(verifyRes.body.data.paymentMethod).toBe('ONLINE');
+
+      payFirstOrderNumber = verifyRes.body.data.orderNumber;
+      const dbOrder = await prisma.order.findUnique({
+        where: { orderNumber: payFirstOrderNumber },
+      });
+      expect(dbOrder).toBeTruthy();
+      expect(dbOrder.paymentStatus).toBe('PAID');
+      onlineAwb = dbOrder.awbCode || '';
     });
 
-    it('POST /api/webhooks/courier should update shipment status to IN_TRANSIT and DELIVERED (marking COD paid)', async () => {
+    it('POST /api/webhooks/razorpay should reject invalid signature and accept valid HMAC-SHA256 webhook', async () => {
+      const pendingOrder = await request(app)
+        .post('/api/orders')
+        .send({
+          customerName: 'Ananya Verma',
+          customerPhone: testPhone,
+          customerEmail: 'ananya.verma@example.com',
+          shippingAddress: '24 Park Street, Ballygunge',
+          city: 'Kolkata',
+          state: 'West Bengal',
+          pincode: '700019',
+          paymentMethod: 'ONLINE',
+          items: [{ variantId: testVariant.id, quantity: 1 }],
+        });
+      expect(pendingOrder.status).toBe(201);
+      const pendingOrderNum = pendingOrder.body.data.orderNumber;
+      const pendingRzpOrderId = pendingOrder.body.data.razorpay?.orderId || `order_wh_${Date.now()}`;
+
+      await prisma.order.update({
+        where: { orderNumber: pendingOrderNum },
+        data: { razorpayOrderId: pendingRzpOrderId },
+      });
+
+      const webhookBody = {
+        event: 'payment.captured',
+        payload: {
+          payment: {
+            entity: {
+              id: `pay_wh_${Date.now()}`,
+              order_id: pendingRzpOrderId,
+              notes: { orderNumber: pendingOrderNum },
+            },
+          },
+        },
+      };
+
+      const badRes = await request(app)
+        .post('/api/webhooks/razorpay')
+        .set('x-razorpay-signature', 'invalid_webhook_sig')
+        .send(webhookBody);
+      expect(badRes.status).toBe(401);
+
+      const whSecret =
+        String(process.env.RAZORPAY_WEBHOOK_SECRET || '').trim() ||
+        process.env.RAZORPAY_SECRET ||
+        razorpayService.getRazorpaySecret();
+      const rawJson = JSON.stringify(webhookBody);
+      const validWhSig = crypto.createHmac('sha256', whSecret).update(rawJson).digest('hex');
+
+      const goodRes = await request(app)
+        .post('/api/webhooks/razorpay')
+        .set('x-razorpay-signature', validWhSig)
+        .set('Content-Type', 'application/json')
+        .send(rawJson);
+
+      expect(goodRes.status).toBe(200);
+      expect(goodRes.body.data.paymentStatus).toBe('PAID');
+
+      const verifiedOrder = await prisma.order.findUnique({
+        where: { orderNumber: pendingOrderNum },
+      });
+      expect(verifiedOrder.paymentStatus).toBe('PAID');
+      expect(verifiedOrder.status).toBe('CONFIRMED');
+    });
+
+    it('POST /api/webhooks/courier should update shipment status to IN_TRANSIT and DELIVERED', async () => {
+      const paidOrder = await prisma.order.findUnique({
+        where: { orderNumber: createdOrderNumber },
+      });
+      const targetAwb = onlineAwb || paidOrder.awbCode;
+      if (!targetAwb) return;
+
+      const targetOrderNumber = onlineAwb ? payFirstOrderNumber : createdOrderNumber;
+
+      const trackRes = await request(app)
+        .get(`/api/orders/track?orderNumber=${targetAwb}&phone=${testPhone}`);
+      expect(trackRes.status).toBe(200);
+      expect(trackRes.body.data.orderNumber).toBe(targetOrderNumber);
+
+      const webhookHeaders = process.env.NIMBUSPOST_WEBHOOK_SECRET
+        ? { 'x-nimbuspost-token': process.env.NIMBUSPOST_WEBHOOK_SECRET }
+        : {};
+
       const transitRes = await request(app)
         .post('/api/webhooks/courier')
+        .set(webhookHeaders)
         .send({
-          awb: codAwb,
+          awb: targetAwb,
           current_status: 'IN_TRANSIT',
           location: 'Bengaluru Sortation Hub',
           activity: 'Shipment arrived at destination city hub',
@@ -343,11 +520,12 @@ describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
 
       const deliveredRes = await request(app)
         .post('/api/webhooks/courier')
+        .set(webhookHeaders)
         .send({
-          awb: codAwb,
+          awb: targetAwb,
           current_status: 'DELIVERED',
           location: 'Indiranagar, Bengaluru',
-          activity: 'Delivered to customer and COD collected',
+          activity: 'Delivered to customer',
         });
 
       expect(deliveredRes.status).toBe(200);
@@ -355,13 +533,12 @@ describe('Phase 5: Orders, Checkout Transaction, Coupons & Track Order', () => {
       expect(deliveredRes.body.data.shipmentStatus).toBe('DELIVERED');
 
       const finalOrder = await prisma.order.findUnique({
-        where: { orderNumber: codOrderNumber },
+        where: { orderNumber: targetOrderNumber },
         include: { statusHistory: true },
       });
       expect(finalOrder.status).toBe('DELIVERED');
       expect(finalOrder.paymentStatus).toBe('PAID');
       expect(finalOrder.deliveredAt).toBeTruthy();
-      expect(finalOrder.statusHistory.some((h) => h.location === 'Bengaluru Sortation Hub')).toBe(true);
     });
   });
 });

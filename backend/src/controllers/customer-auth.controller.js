@@ -1,8 +1,15 @@
 import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { generateToken, getCookieOptions } from '../utils/token.js';
+import { buildRegistrationConsentData } from '../utils/consent.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { uploadMediaDirect } from './media.controller.js';
+import {
+  getSupabaseAdminClient,
+  getSupabaseAnonClient,
+  isSupabaseAdminConfigured,
+  isSupabaseConfigured,
+} from '../config/supabase.js';
 
 const SAFE_CUSTOMER_SELECT = {
   id: true,
@@ -14,6 +21,15 @@ const SAFE_CUSTOMER_SELECT = {
   notifyEmailOrders: true,
   notifySmsOrders: true,
   notifyOffers: true,
+  whatsappNumber: true,
+  notifyEmailNewProduct: true,
+  notifyEmailNewOffer: true,
+  notifyEmailPromo: true,
+  notifyWhatsappNewProduct: true,
+  notifyWhatsappNewOffer: true,
+  notifyWhatsappPromo: true,
+  emailUnsubscribedAt: true,
+  whatsappOptOutAt: true,
   address: true,
   city: true,
   state: true,
@@ -29,7 +45,14 @@ const VALID_GENDERS = new Set(['Female', 'Male', 'Non-binary', 'Prefer not to sa
  */
 export const registerCustomer = async (req, res, next) => {
   try {
-    const { name, phone, email, password } = req.body;
+    const {
+      name,
+      phone,
+      email,
+      password,
+      emailMarketingConsent = false,
+      whatsappMarketingConsent = false,
+    } = req.body;
 
     const cleanName = String(name || '').trim();
     const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
@@ -60,9 +83,13 @@ export const registerCustomer = async (req, res, next) => {
       where: { phone: cleanPhone },
     });
 
-    if (existingByPhone && existingByPhone.passwordHash) {
+    if (existingByPhone) {
+      // Security: prevent account takeover of guest/order-created records by phone number alone.
+      // Only allow registration when no customer exists for this phone, or require a verified flow.
       return sendError(res, {
-        message: 'An account with this mobile number already exists. Please sign in.',
+        message: existingByPhone.passwordHash
+          ? 'An account with this mobile number already exists. Please sign in.'
+          : 'This mobile number is already associated with an existing account. Please sign in or contact support to secure access.',
         statusCode: 409,
       });
     }
@@ -74,7 +101,7 @@ export const registerCustomer = async (req, res, next) => {
           passwordHash: { not: null },
         },
       });
-      if (existingByEmail && existingByEmail.id !== existingByPhone?.id) {
+      if (existingByEmail) {
         return sendError(res, {
           message: 'An account with this email already exists. Please sign in.',
           statusCode: 409,
@@ -84,27 +111,25 @@ export const registerCustomer = async (req, res, next) => {
 
     const passwordHash = await bcrypt.hash(String(password), 12);
 
-    const customer = existingByPhone
-      ? await prisma.customer.update({
-          where: { id: existingByPhone.id },
-          data: {
-            name: cleanName,
-            email: cleanEmail || existingByPhone.email,
-            passwordHash,
-            lastLoginAt: new Date(),
-          },
-          select: SAFE_CUSTOMER_SELECT,
-        })
-      : await prisma.customer.create({
-          data: {
-            name: cleanName,
-            phone: cleanPhone,
-            email: cleanEmail,
-            passwordHash,
-            lastLoginAt: new Date(),
-          },
-          select: SAFE_CUSTOMER_SELECT,
-        });
+    const consentData = buildRegistrationConsentData({
+      emailMarketingConsent,
+      whatsappMarketingConsent,
+      whatsappNumber: cleanPhone,
+      hasEmail: Boolean(cleanEmail),
+      source: 'REGISTRATION',
+    });
+
+    const customer = await prisma.customer.create({
+      data: {
+        name: cleanName,
+        phone: cleanPhone,
+        email: cleanEmail,
+        passwordHash,
+        lastLoginAt: new Date(),
+        ...consentData,
+      },
+      select: SAFE_CUSTOMER_SELECT,
+    });
 
     const token = generateToken({
       id: customer.id,
@@ -198,10 +223,15 @@ export const loginCustomer = async (req, res, next) => {
  * Clear customer_token cookie
  */
 export const logoutCustomer = async (req, res) => {
-  res.clearCookie('customer_token', {
+  const clearOpts = {
     ...getCookieOptions(),
     maxAge: 0,
-  });
+  };
+  res.clearCookie('customer_token', clearOpts);
+  res.clearCookie('mc_access_token', clearOpts);
+  res.clearCookie('mc_refresh_token', clearOpts);
+  res.clearCookie('mc_role_token', clearOpts);
+  res.clearCookie('mc_customer_session', { ...clearOpts, httpOnly: false });
 
   return sendSuccess(res, {
     message: 'Signed out successfully.',
@@ -215,9 +245,14 @@ export const logoutCustomer = async (req, res) => {
  */
 export const getCustomerMe = async (req, res, next) => {
   try {
+    const ownershipClauses = [{ customerId: req.customer.id }];
+    if (req.customer.phone) {
+      ownershipClauses.push({ customerPhone: req.customer.phone });
+    }
+
     const orders = await prisma.order.findMany({
       where: {
-        OR: [{ customerId: req.customer.id }, { customerPhone: req.customer.phone }],
+        OR: ownershipClauses,
       },
       orderBy: { createdAt: 'desc' },
       take: 30,
@@ -299,7 +334,7 @@ export const updateCustomerProfile = async (req, res, next) => {
       data.email = cleanEmail;
     }
 
-    if (phone !== undefined) {
+    if (phone !== undefined && phone !== null && String(phone).trim() !== '') {
       const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
       if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
         return sendError(res, {
@@ -384,33 +419,73 @@ export const changeCustomerPassword = async (req, res, next) => {
 
     const customer = await prisma.customer.findUnique({
       where: { id: req.customer.id },
-      select: { id: true, passwordHash: true },
+      select: { id: true, email: true, passwordHash: true },
     });
 
-    if (!customer || !customer.passwordHash) {
+    if (!customer) {
       return sendError(res, {
-        message: 'Password management is unavailable for this account.',
-        statusCode: 400,
+        message: 'Account not found.',
+        statusCode: 404,
       });
     }
 
-    const isMatch = await bcrypt.compare(String(currentPassword), customer.passwordHash);
-    if (!isMatch) {
-      return sendError(res, {
-        message: 'Current password is incorrect.',
-        statusCode: 401,
+    if (customer.passwordHash) {
+      const isMatch = await bcrypt.compare(String(currentPassword), customer.passwordHash);
+      if (!isMatch) {
+        return sendError(res, {
+          message: 'Current password is incorrect.',
+          statusCode: 401,
+        });
+      }
+
+      const nextHash = await bcrypt.hash(String(newPassword), 12);
+      await prisma.customer.update({
+        where: { id: customer.id },
+        data: { passwordHash: nextHash },
+      });
+
+      return sendSuccess(res, {
+        message: 'Password updated successfully.',
+        data: null,
       });
     }
 
-    const nextHash = await bcrypt.hash(String(newPassword), 12);
-    await prisma.customer.update({
-      where: { id: customer.id },
-      data: { passwordHash: nextHash },
-    });
+    // Supabase-managed customer account fallback
+    if (customer.email && isSupabaseConfigured() && isSupabaseAdminConfigured()) {
+      const mysqlUser = await prisma.user.findUnique({ where: { email: customer.email } });
+      if (mysqlUser?.supabaseUid) {
+        const supabaseAnon = getSupabaseAnonClient();
+        const { data: verifyData, error: verifyErr } = await supabaseAnon.auth.signInWithPassword({
+          email: customer.email,
+          password: String(currentPassword),
+        });
+        if (verifyErr || !verifyData?.user) {
+          return sendError(res, {
+            message: 'Current password is incorrect.',
+            statusCode: 401,
+          });
+        }
+        const supabaseAdmin = getSupabaseAdminClient();
+        const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(
+          mysqlUser.supabaseUid,
+          { password: String(newPassword) }
+        );
+        if (updErr) {
+          return sendError(res, {
+            message: 'Unable to update password right now. Please try again.',
+            statusCode: 400,
+          });
+        }
+        return sendSuccess(res, {
+          message: 'Password updated successfully.',
+          data: null,
+        });
+      }
+    }
 
-    return sendSuccess(res, {
-      message: 'Password updated successfully.',
-      data: null,
+    return sendError(res, {
+      message: 'Password management is unavailable for this account.',
+      statusCode: 400,
     });
   } catch (error) {
     next(error);

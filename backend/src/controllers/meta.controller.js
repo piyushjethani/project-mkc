@@ -31,8 +31,23 @@ export const getColors = async (req, res, next) => {
  */
 export const createColor = async (req, res, next) => {
   try {
+    const cleanName = String(req.body.name || '').trim();
+    const existing = await prisma.color.findFirst({
+      where: { name: cleanName },
+    });
+    if (existing) {
+      return sendSuccess(res, {
+        message: 'Color already exists and was selected.',
+        data: existing,
+        statusCode: 200,
+      });
+    }
+
     const color = await prisma.color.create({
-      data: req.body,
+      data: {
+        name: cleanName,
+        hex: String(req.body.hex || '#000000').toUpperCase(),
+      },
     });
 
     return sendSuccess(res, {
@@ -127,8 +142,29 @@ export const getSizes = async (req, res, next) => {
  */
 export const createSize = async (req, res, next) => {
   try {
+    const cleanName = String(req.body.name || '').trim();
+    const existing = await prisma.size.findFirst({
+      where: { name: cleanName },
+    });
+    if (existing) {
+      return sendSuccess(res, {
+        message: 'Size already exists and was selected.',
+        data: existing,
+        statusCode: 200,
+      });
+    }
+
+    let displayOrder = req.body.displayOrder;
+    if (displayOrder === undefined || displayOrder === null) {
+      const agg = await prisma.size.aggregate({ _max: { displayOrder: true } });
+      displayOrder = Number(agg._max?.displayOrder ?? -1) + 1;
+    }
+
     const size = await prisma.size.create({
-      data: req.body,
+      data: {
+        name: cleanName,
+        displayOrder,
+      },
     });
 
     return sendSuccess(res, {

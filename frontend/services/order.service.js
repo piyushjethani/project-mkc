@@ -32,8 +32,24 @@ export const getRazorpayConfig = async () => {
   return res.data;
 };
 
+export const initiateRazorpayCheckout = async (orderData) => {
+  try {
+    const res = await api.post('/payment/initiate', orderData);
+    return res.data;
+  } catch (err) {
+    if (err?.status === 404) {
+      throw new Error(
+        'Checkout payment service updated — please restart the backend server on port 5000 and try again.'
+      );
+    }
+    throw err;
+  }
+};
+
 export const createRazorpayPaymentOrder = async (orderNumber) => {
-  const res = await api.post('/payment/create-order', { orderNumber });
+  const res = await api.post('/payment/create-order', {
+    orderNumber,
+  });
   return res.data;
 };
 

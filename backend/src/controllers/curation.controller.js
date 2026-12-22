@@ -231,6 +231,17 @@ export const createAdminFestival = async (req, res, next) => {
       });
     });
 
+    if (festival?.isActive) {
+      const [{ triggerFestivalPublishedNotification }, { triggerAutoSaleMarketing }] = await Promise.all([
+        import('../services/notification.service.js'),
+        import('../services/marketing.service.js'),
+      ]);
+      await Promise.allSettled([
+        triggerFestivalPublishedNotification(festival),
+        triggerAutoSaleMarketing(festival),
+      ]);
+    }
+
     return sendSuccess(res, { message: 'Festival created.', statusCode: 201, data: festival });
   } catch (error) {
     next(error);
@@ -310,6 +321,17 @@ export const updateAdminFestival = async (req, res, next) => {
         },
       });
     });
+
+    if (!existing.isActive && updated?.isActive) {
+      const [{ triggerFestivalPublishedNotification }, { triggerAutoSaleMarketing }] = await Promise.all([
+        import('../services/notification.service.js'),
+        import('../services/marketing.service.js'),
+      ]);
+      await Promise.allSettled([
+        triggerFestivalPublishedNotification(updated),
+        triggerAutoSaleMarketing(updated),
+      ]);
+    }
 
     return sendSuccess(res, { message: 'Festival updated.', data: updated });
   } catch (error) {
@@ -422,6 +444,11 @@ export const createAdminOccasion = async (req, res, next) => {
       },
     });
 
+    if (occasion?.isActive) {
+      const { triggerOccasionPublishedNotification } = await import('../services/notification.service.js');
+      await triggerOccasionPublishedNotification(occasion).catch(() => {});
+    }
+
     return sendSuccess(res, { message: 'Occasion created.', statusCode: 201, data: occasion });
   } catch (error) {
     next(error);
@@ -441,10 +468,17 @@ export const updateAdminOccasion = async (req, res, next) => {
     if (displayOrder !== undefined) updateData.displayOrder = parseInt(displayOrder, 10) || 0;
     if (isActive !== undefined) updateData.isActive = Boolean(isActive);
 
+    const prevOccasion = await prisma.occasion.findUnique({ where: { id }, select: { isActive: true } });
+
     const updated = await prisma.occasion.update({
       where: { id },
       data: updateData,
     });
+
+    if (!prevOccasion?.isActive && updated?.isActive) {
+      const { triggerOccasionPublishedNotification } = await import('../services/notification.service.js');
+      await triggerOccasionPublishedNotification(updated).catch(() => {});
+    }
 
     return sendSuccess(res, { message: 'Occasion updated.', data: updated });
   } catch (error) {

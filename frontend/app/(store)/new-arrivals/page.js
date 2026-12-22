@@ -14,8 +14,8 @@ export default async function NewArrivalsPage({ searchParams }) {
   queryParams.set('isNew', 'true');
 
   const [productsRes, facetsRes] = await Promise.all([
-    fetch(`${apiUrl}/products?${queryParams.toString()}`),
-    fetch(`${apiUrl}/products/facets`),
+    fetch(`${apiUrl}/products?${queryParams.toString()}`, { cache: 'no-store' }),
+    fetch(`${apiUrl}/products/facets`, { cache: 'no-store' }),
   ]);
 
   const productsData = await productsRes.json();

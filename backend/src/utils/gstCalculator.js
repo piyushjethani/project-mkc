@@ -1,11 +1,13 @@
 export const INDIA_STATE_CODES = {
   'jammu and kashmir': '01',
+  'jammu & kashmir': '01',
   'himachal pradesh': '02',
   'punjab': '03',
   'chandigarh': '04',
   'uttarakhand': '05',
   'haryana': '06',
   'delhi': '07',
+  'delhi ncr': '07',
   'new delhi': '07',
   'nct of delhi': '07',
   'rajasthan': '08',
@@ -44,7 +46,11 @@ export function resolveStateCode(stateName, customerGstin = null) {
   if (/^\d{2}[A-Z0-9]{13}$/.test(gstin)) {
     return gstin.slice(0, 2);
   }
-  const normalized = String(stateName || '').trim().toLowerCase();
+  const normalized = String(stateName || '')
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/\s+/g, ' ');
   if (!normalized) return null;
   if (INDIA_STATE_CODES[normalized]) return INDIA_STATE_CODES[normalized];
   for (const [key, code] of Object.entries(INDIA_STATE_CODES)) {

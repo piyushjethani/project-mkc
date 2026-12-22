@@ -14,17 +14,19 @@ const FONT_BOLD = path.join(FONT_DIR, 'DejaVuSans-Bold.ttf');
 const FONT_SERIF = path.join(FONT_DIR, 'DejaVuSerif.ttf');
 const FONT_SERIF_BOLD = path.join(FONT_DIR, 'DejaVuSerif-Bold.ttf');
 
-function resolveLocalAsset(assetPath) {
-  if (!assetPath) return null;
-  if (fs.existsSync(assetPath)) return assetPath;
-  const fromRepo = path.resolve(REPO_ROOT, assetPath.replace(/^\/+/, ''));
-  if (fs.existsSync(fromRepo)) return fromRepo;
-  const fromFrontendPublic = path.resolve(
-    REPO_ROOT,
-    'frontend/public',
-    assetPath.replace(/^\/+/, '')
-  );
-  if (fs.existsSync(fromFrontendPublic)) return fromFrontendPublic;
+function resolveLocalAsset(assetPath, { fallbackToLogo = false } = {}) {
+  if (assetPath) {
+    if (fs.existsSync(assetPath)) return assetPath;
+    const fromRepo = path.resolve(REPO_ROOT, assetPath.replace(/^\/+/, ''));
+    if (fs.existsSync(fromRepo)) return fromRepo;
+    const fromFrontendPublic = path.resolve(
+      REPO_ROOT,
+      'frontend/public',
+      assetPath.replace(/^\/+/, '')
+    );
+    if (fs.existsSync(fromFrontendPublic)) return fromFrontendPublic;
+  }
+  if (!fallbackToLogo) return null;
   const fallbackLogo = path.resolve(REPO_ROOT, 'frontend/public/logo/brand-emblem.jpg');
   return fs.existsSync(fallbackLogo) ? fallbackLogo : null;
 }
@@ -40,33 +42,33 @@ function formatDateIN(dateInput) {
 
 function drawTableHeader(doc, startX, y, colWidths) {
   const headers = [
-    { text: 'Sr.', align: 'center' },
-    { text: 'Particulars', align: 'left' },
-    { text: 'HSN', align: 'center' },
-    { text: 'Size', align: 'center' },
-    { text: 'SKU', align: 'left' },
-    { text: 'Qty', align: 'right' },
-    { text: 'GST%', align: 'center' },
-    { text: 'Price', align: 'right' },
-    { text: 'Amount', align: 'right' },
+    { text: 'Sr.\nNo.', align: 'center', top: 5 },
+    { text: 'Product Name', align: 'left', top: 9 },
+    { text: 'HSN\nCode', align: 'center', top: 5 },
+    { text: 'Size', align: 'center', top: 9 },
+    { text: 'Design', align: 'left', top: 9 },
+    { text: 'Qty', align: 'right', top: 9 },
+    { text: 'GST\nRate', align: 'center', top: 5 },
+    { text: 'Price\n(Incl. GST)', align: 'right', top: 5 },
+    { text: 'Amount\n(Incl. GST)', align: 'right', top: 5 },
   ];
 
+  const headerH = 28;
   const totalWidth = colWidths.reduce((a, b) => a + b, 0);
   doc.save();
-  doc.rect(startX, y, totalWidth, 22).fillAndStroke('#F4EFE6', '#222222');
-  doc.fillColor('#111111').font('SansBold').fontSize(8.5);
+  doc.rect(startX, y, totalWidth, headerH).fillAndStroke('#F4EFE6', '#222222');
+  doc.fillColor('#111111').font('SansBold').fontSize(7.8);
 
   let x = startX;
   headers.forEach((col, i) => {
-    doc.text(col.text, x + 4, y + 7, {
-      width: colWidths[i] - 8,
+    doc.text(col.text, x + 3, y + col.top, {
+      width: colWidths[i] - 6,
       align: col.align,
-      lineBreak: false,
     });
     if (i < headers.length - 1) {
       doc
         .moveTo(x + colWidths[i], y)
-        .lineTo(x + colWidths[i], y + 22)
+        .lineTo(x + colWidths[i], y + headerH)
         .strokeColor('#BDB5A8')
         .lineWidth(0.5)
         .stroke();
@@ -74,7 +76,7 @@ function drawTableHeader(doc, startX, y, colWidths) {
     x += colWidths[i];
   });
   doc.restore();
-  return y + 22;
+  return y + headerH;
 }
 
 export async function generateInvoicePdfBuffer({
@@ -91,7 +93,7 @@ export async function generateInvoicePdfBuffer({
         info: {
           Title: creditNote
             ? `Credit Note ${creditNote.creditNoteNumber}`
-            : `GST Tax Invoice ${invoice.invoiceNumber}`,
+            : `Tax Invoice ${invoice.invoiceNumber}`,
           Author: storeSettings?.businessName || 'MUSKAN COLLECTION',
         },
       });
@@ -117,21 +119,15 @@ export async function generateInvoicePdfBuffer({
       const taxSummary = invoice.taxSummary || {};
       const items = invoice.itemsSnapshot || [];
 
-      const logoFile = resolveLocalAsset(storeSettings?.logoPath);
-      const signatureFile = storeSettings?.signaturePath
-        ? resolveLocalAsset(storeSettings.signaturePath)
-        : null;
+      const logoFile = resolveLocalAsset(storeSettings?.logoPath, { fallbackToLogo: true });
+      const signatureFile = resolveLocalAsset(
+        storeSettings?.signaturePath || 'frontend/public/logo/authorised-signature.png'
+      );
 
       // =======================================================================
-      // 1. HEADER ("|| SHREE ||", Logo + Brand Name, Address, GSTIN & Tel)
+      // 1. HEADER (Logo + Brand Name, TAX INVOICE, Full Address, GSTIN & Tel)
       // =======================================================================
-      let y = 26;
-      doc
-        .fillColor('#9A7B1C')
-        .font('SansBold')
-        .fontSize(8.5)
-        .text('|| SHREE ||', pageLeft, y, { width: pageWidth, align: 'center' });
-      y += 14;
+      let y = 28;
 
       if (logoFile) {
         try {
@@ -141,44 +137,41 @@ export async function generateInvoicePdfBuffer({
         }
       }
 
+      const businessTitle = String(storeSettings?.businessName || 'MUSKAN COLLECTION').toUpperCase();
       doc
         .fillColor('#111111')
         .font('SerifBold')
-        .fontSize(19)
-        .text(
-          String(storeSettings?.businessName || 'MUSKAN COLLECTION').toUpperCase(),
-          pageLeft,
-          y + 2,
-          { width: pageWidth, align: 'center', characterSpacing: 1.5 }
-        );
+        .fontSize(18.5)
+        .text(businessTitle, pageLeft, y + 2, {
+          width: pageWidth,
+          align: 'center',
+          characterSpacing: 1.4,
+        });
 
-      const titleLabel = creditNote ? 'CREDIT NOTE (GST)' : 'TAX INVOICE';
+      const titleLabel = creditNote ? 'CREDIT NOTE' : 'TAX INVOICE';
       doc
         .fillColor('#9B2C4B')
         .font('SansBold')
         .fontSize(10.5)
-        .text(titleLabel, pageLeft, y + 26, {
+        .text(titleLabel, pageLeft, y + 25, {
           width: pageWidth,
           align: 'center',
           underline: true,
         });
 
-      const fullShopAddress = [
-        storeSettings?.address || 'Shop No. 13 & 26, D Plaza, Azad Chowk',
-        storeSettings?.city || 'Bhilwara',
-        storeSettings?.pincode ? `- ${storeSettings.pincode}` : '',
-      ]
-        .filter(Boolean)
-        .join(', ')
-        .replace(', -', ' -');
+      const addressMain = storeSettings?.address || '2nd Floor, Azad Chowk';
+      const cityPart = storeSettings?.city || 'Bhilwara';
+      const statePart = storeSettings?.state || 'Rajasthan';
+      const pinPart = storeSettings?.pincode ? `– ${storeSettings.pincode}` : '';
+      const fullShopAddress = `${addressMain}, ${cityPart}, ${statePart} ${pinPart}`.trim();
 
       doc
         .fillColor('#333333')
         .font('Sans')
         .fontSize(8.5)
-        .text(fullShopAddress, pageLeft, y + 42, { width: pageWidth, align: 'center' });
+        .text(fullShopAddress, pageLeft, y + 41, { width: pageWidth, align: 'center' });
 
-      y += 58;
+      y += 57;
 
       // GSTIN / State / Tel Strip
       doc.rect(pageLeft, y, pageWidth, 20).fillAndStroke('#FAF7F2', '#222222');
@@ -309,10 +302,10 @@ export async function generateInvoicePdfBuffer({
       y += metaHeight + 10;
 
       // =======================================================================
-      // 3. ITEMS TABLE (Sr.No | Particulars | HSN | Size | Design/SKU | Qty | GST% | Price | Amount)
+      // 3. ITEMS TABLE (Sr. No. | Product Name | HSN Code | Size | Design | Qty | GST Rate | Price (Incl. GST) | Amount (Incl. GST))
       // =======================================================================
-      // Total width = 531pt: [24, 174, 42, 34, 65, 28, 44, 58, 62] = 531
-      const colWidths = [24, 174, 42, 34, 65, 28, 44, 58, 62];
+      // Total width = 531pt: [28, 145, 42, 34, 64, 28, 44, 70, 76] = 531
+      const colWidths = [28, 145, 42, 34, 64, 28, 44, 70, 76];
       y = drawTableHeader(doc, pageLeft, y, colWidths);
 
       for (const line of items) {
@@ -398,27 +391,28 @@ export async function generateInvoicePdfBuffer({
       y += 28;
 
       // =======================================================================
-      // 4. TOTALS + AMOUNT IN WORDS + GST SLAB SUMMARY
+      // 4. TOTALS + AMOUNT IN WORDS + GST SUMMARY + FINAL BILL
       // =======================================================================
-      const neededFooterHeight = 200;
+      const neededFooterHeight = 230;
       if (y + neededFooterHeight > bottomLimit) {
         doc.addPage();
         y = 32;
       }
 
       const totalsTop = y;
-      const leftSummaryW = pageWidth * 0.56;
+      const leftSummaryW = pageWidth * 0.54;
       const rightSummaryW = pageWidth - leftSummaryW;
+      const summaryBoxH = 112;
 
-      doc.rect(pageLeft, totalsTop, pageWidth, 88).strokeColor('#222222').lineWidth(0.7).stroke();
+      doc.rect(pageLeft, totalsTop, pageWidth, summaryBoxH).strokeColor('#222222').lineWidth(0.7).stroke();
       doc
         .moveTo(pageLeft + leftSummaryW, totalsTop)
-        .lineTo(pageLeft + leftSummaryW, totalsTop + 88)
+        .lineTo(pageLeft + leftSummaryW, totalsTop + summaryBoxH)
         .strokeColor('#888888')
         .lineWidth(0.6)
         .stroke();
 
-      // Amount in Words (Left)
+      // Amount in Words & Inclusive Note (Left)
       doc
         .fillColor('#555555')
         .font('SansBold')
@@ -427,7 +421,7 @@ export async function generateInvoicePdfBuffer({
       doc
         .fillColor('#111111')
         .font('SerifBold')
-        .fontSize(10.5)
+        .fontSize(10.2)
         .text(
           taxSummary.amountInWords || 'Rupees Zero Only',
           pageLeft + 8,
@@ -437,100 +431,108 @@ export async function generateInvoicePdfBuffer({
       doc
         .fillColor('#444444')
         .font('Sans')
-        .fontSize(8)
-        .text(
-          `Includes GST Amount of ${formatPaiseINR(invoice.gstTotalPaise)} (All product prices are GST inclusive).`,
-          pageLeft + 8,
-          totalsTop + 62,
-          { width: leftSummaryW - 18 }
-        );
+        .fontSize(7.8)
+        .text('All product prices are inclusive of applicable GST rates.', pageLeft + 8, totalsTop + 76, {
+          width: leftSummaryW - 18,
+        });
 
-      // Numerical Totals (Right)
+      // Final Bill Numerical Summary (Right)
       const txLabelX = pageLeft + leftSummaryW + 10;
       const txValW = rightSummaryW - 20;
       let ty = totalsTop + 8;
 
       const totalsLines = [
-        ['Subtotal (Gross):', formatPaiseINR(invoice.subtotalPaise)],
+        ['Total Quantity:', `${taxSummary.totalQty || 0} pcs`],
+        ['Subtotal (Incl. GST):', formatPaiseINR(invoice.subtotalPaise)],
         ...(Number(invoice.discountPaise) > 0
-          ? [['Coupon Discount:', `-${formatPaiseINR(invoice.discountPaise)}`]]
+          ? [['Discount / Coupon:', `-${formatPaiseINR(invoice.discountPaise)}`]]
           : []),
         [
           'Shipping Charges:',
           Number(invoice.shippingPaise) > 0 ? formatPaiseINR(invoice.shippingPaise) : 'Free',
         ],
-        ['Includes GST Total:', formatPaiseINR(invoice.gstTotalPaise)],
+        ['Grand Total:', formatPaiseINR(invoice.netAmountPaise)],
       ];
 
       for (const [label, value] of totalsLines) {
-        doc.fillColor('#444444').font('Sans').fontSize(8.2).text(label, txLabelX, ty);
+        doc.fillColor('#444444').font('Sans').fontSize(8).text(label, txLabelX, ty);
         doc
           .fillColor('#111111')
           .font('SansBold')
-          .fontSize(8.5)
+          .fontSize(8.2)
           .text(value, txLabelX, ty, { width: txValW, align: 'right' });
         ty += 14;
       }
 
-      // Highlighted NET AMOUNT bar
+      // Highlighted NET PAYABLE AMOUNT bar
       doc
-        .rect(pageLeft + leftSummaryW + 0.5, totalsTop + 64, rightSummaryW - 1, 23.5)
+        .rect(pageLeft + leftSummaryW + 0.5, totalsTop + summaryBoxH - 25, rightSummaryW - 1, 24.5)
         .fill('#FAF7F2');
       doc
         .fillColor('#111111')
         .font('SansBold')
-        .fontSize(9.5)
-        .text('NET AMOUNT:', txLabelX, totalsTop + 71);
+        .fontSize(8.5)
+        .text('NET PAYABLE AMOUNT:', txLabelX, totalsTop + summaryBoxH - 17);
       doc
         .fillColor('#9B2C4B')
         .font('SansBold')
-        .fontSize(11)
-        .text(formatPaiseINR(invoice.netAmountPaise), txLabelX, totalsTop + 70, {
+        .fontSize(10.5)
+        .text(formatPaiseINR(invoice.netAmountPaise), txLabelX, totalsTop + summaryBoxH - 18, {
           width: txValW,
           align: 'right',
         });
 
-      y = totalsTop + 96;
+      y = totalsTop + summaryBoxH + 10;
 
-      // GST Summary Per Slab
+      // GST Summary Box (Percentage Breakdown Only)
       const slabs = taxSummary.slabs || [];
-      const slabBoxHeight = 20 + Math.max(1, slabs.length) * 15;
+      const slabBoxHeight = 38 + Math.max(1, slabs.length) * 14;
       doc.rect(pageLeft, y, pageWidth, slabBoxHeight).strokeColor('#222222').lineWidth(0.6).stroke();
       doc
         .fillColor('#111111')
         .font('SansBold')
         .fontSize(8)
-        .text('GST TAX SUMMARY BY SLAB', pageLeft + 8, y + 6);
+        .text('GST SUMMARY (TAX PERCENTAGE BREAKDOWN)', pageLeft + 8, y + 6);
 
-      let sy = y + 19;
+      const aggTaxLine = taxSummary.isIntraState
+        ? 'Tax Type: Intra-State (CGST + SGST)'
+        : 'Tax Type: Inter-State (IGST)';
+
+      doc
+        .fillColor('#9B2C4B')
+        .font('SansBold')
+        .fontSize(8)
+        .text(aggTaxLine, pageLeft + 8, y + 19, { width: pageWidth - 16 });
+
+      let sy = y + 34;
       for (const slab of slabs) {
         const lineText = taxSummary.isIntraState
-          ? `Sales ${slab.gstRate}% = ${formatPaiseINR(slab.taxablePaise)},   CGST ${
-              slab.halfRate
-            }% = ${formatPaiseINR(slab.cgstPaise)},   SGST ${slab.halfRate}% = ${formatPaiseINR(
-              slab.sgstPaise
-            )}`
-          : `Sales ${slab.gstRate}% = ${formatPaiseINR(slab.taxablePaise)},   IGST ${
-              slab.gstRate
-            }% = ${formatPaiseINR(slab.igstPaise)}`;
+          ? `GST Rate: ${slab.gstRate}%   —   CGST: ${slab.halfRate}%   |   SGST: ${slab.halfRate}%`
+          : `GST Rate: ${slab.gstRate}%   —   IGST: ${slab.gstRate}%`;
 
-        doc.fillColor('#222222').font('Sans').fontSize(8.2).text(lineText, pageLeft + 8, sy);
+        doc.fillColor('#222222').font('Sans').fontSize(8).text(lineText, pageLeft + 8, sy);
         sy += 14;
       }
 
       y += slabBoxHeight + 12;
 
       // =======================================================================
-      // 5. FOOTER: TERMS & SIGNATORY
+      // 5. FOOTER: TERMS & AUTHORISED SIGNATORY
       // =======================================================================
       const termsLines = String(
         storeSettings?.invoiceTerms ||
-          'Goods once sold will not be exchanged unless found with manufacturing defect before use.\nAll subject to Bhilwara jurisdiction only.\nE&OE'
+          'NO CLAIM, NO GUARANTEE, NO EXCHANGE.\nGoods once sold will not be exchanged unless a manufacturing defect is found before use.\nAll subject to Bhilwara jurisdiction only.\nE. & O.E.'
       )
         .split('\n')
         .filter(Boolean);
 
-      doc.rect(pageLeft, y, pageWidth, 74).strokeColor('#888888').lineWidth(0.6).stroke();
+      const footerBoxH = Math.max(88, 22 + termsLines.length * 12);
+      if (y + footerBoxH + 18 > bottomLimit) {
+        doc.addPage();
+        y = 32;
+      }
+
+      doc.rect(pageLeft, y, pageWidth, footerBoxH).strokeColor('#888888').lineWidth(0.6).stroke();
       doc
         .fillColor('#111111')
         .font('SansBold')
@@ -541,18 +543,18 @@ export async function generateInvoicePdfBuffer({
         .font('Sans')
         .fontSize(7.6)
         .text(termsLines.map((t, i) => `${i + 1}. ${t}`).join('\n'), pageLeft + 8, y + 19, {
-          width: pageWidth * 0.64,
+          width: pageWidth * 0.63,
         });
 
-      // Signatory Block (Right)
-      const sigX = pageLeft + pageWidth * 0.68;
-      const sigW = pageWidth * 0.30;
+      // Signatory Block (Bottom Right)
+      const sigX = pageLeft + pageWidth * 0.67;
+      const sigW = pageWidth * 0.31;
       doc
         .fillColor('#111111')
         .font('SansBold')
         .fontSize(8)
         .text(
-          `For ${String(storeSettings?.businessName || 'MUSKAN COLLECTION').toUpperCase()}`,
+          `For ${businessTitle}`,
           sigX,
           y + 8,
           { width: sigW, align: 'right' }
@@ -560,15 +562,16 @@ export async function generateInvoicePdfBuffer({
 
       if (signatureFile) {
         try {
-          doc.image(signatureFile, sigX + sigW - 90, y + 20, { fit: [85, 30], align: 'right' });
+          doc.image(signatureFile, sigX + sigW - 102, y + 20, { fit: [100, 38], align: 'right' });
         } catch {
           // skip invalid image
         }
       }
 
+      const sigLineY = y + footerBoxH - 22;
       doc
-        .moveTo(sigX + 20, y + 54)
-        .lineTo(sigX + sigW, y + 54)
+        .moveTo(sigX + 20, sigLineY)
+        .lineTo(sigX + sigW, sigLineY)
         .strokeColor('#555555')
         .lineWidth(0.5)
         .stroke();
@@ -576,16 +579,16 @@ export async function generateInvoicePdfBuffer({
         .fillColor('#333333')
         .font('Sans')
         .fontSize(7.8)
-        .text('Authorised Signatory', sigX, y + 58, { width: sigW, align: 'right' });
+        .text('Authorised Signatory', sigX, sigLineY + 4, { width: sigW, align: 'right' });
 
       doc
         .fillColor('#555555')
         .font('Sans')
         .fontSize(7.5)
         .text(
-          'This is a computer-generated invoice. Thank you for shopping with Muskan Collection.',
+          `This is a computer-generated invoice. Thank you for shopping with ${businessTitle}.`,
           pageLeft,
-          y + 80,
+          y + footerBoxH + 6,
           { width: pageWidth, align: 'center' }
         );
 
@@ -600,6 +603,7 @@ export async function generateInvoicePdfBuffer({
           .text(`Page ${i + 1} of ${range.count}`, pageLeft, doc.page.height - 28, {
             width: pageWidth,
             align: 'right',
+            lineBreak: false,
           });
       }
 

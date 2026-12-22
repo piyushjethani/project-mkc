@@ -9,7 +9,7 @@ import {
   updateSize,
   deleteSize,
 } from '../controllers/meta.controller.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireAdmin, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import {
   createColorSchema,
@@ -27,12 +27,14 @@ sizeRouter.get('/', getSizes);
 
 // Admin Color routes: /api/admin/colors
 export const adminColorRouter = Router();
-adminColorRouter.post('/', requireAuth, validate(createColorSchema), createColor);
-adminColorRouter.put('/:id', requireAuth, validate(updateColorSchema), updateColor);
-adminColorRouter.delete('/:id', requireAuth, requireRole('SUPER_ADMIN'), deleteColor);
+adminColorRouter.use(requireAuth, requireAdmin);
+adminColorRouter.post('/', validate(createColorSchema), createColor);
+adminColorRouter.put('/:id', validate(updateColorSchema), updateColor);
+adminColorRouter.delete('/:id', requireRole('SUPER_ADMIN'), deleteColor);
 
 // Admin Size routes: /api/admin/sizes
 export const adminSizeRouter = Router();
-adminSizeRouter.post('/', requireAuth, validate(createSizeSchema), createSize);
-adminSizeRouter.put('/:id', requireAuth, validate(updateSizeSchema), updateSize);
-adminSizeRouter.delete('/:id', requireAuth, requireRole('SUPER_ADMIN'), deleteSize);
+adminSizeRouter.use(requireAuth, requireAdmin);
+adminSizeRouter.post('/', validate(createSizeSchema), createSize);
+adminSizeRouter.put('/:id', validate(updateSizeSchema), updateSize);
+adminSizeRouter.delete('/:id', requireRole('SUPER_ADMIN'), deleteSize);

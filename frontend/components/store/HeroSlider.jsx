@@ -82,7 +82,7 @@ export default function HeroSlider({ banners = [] }) {
     <section
       aria-roledescription="carousel"
       aria-label="Featured collections"
-      className="relative w-full h-[min(82vh,780px)] min-h-[460px] overflow-hidden bg-[#111111]"
+      className="relative w-full h-[min(74vh,640px)] sm:h-[min(82vh,780px)] min-h-[420px] sm:min-h-[460px] overflow-hidden bg-[#111111]"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -137,7 +137,7 @@ export default function HeroSlider({ banners = [] }) {
             </div>
 
             {/* Centered Editorial Copy */}
-            <div className="relative z-20 px-6 max-w-4xl mx-auto">
+            <div className="relative z-20 px-12 sm:px-10 max-w-4xl mx-auto">
               <span className="cap text-[#fbf9f6]/90 block">
                 Muskan Couture · Est. 2015
               </span>

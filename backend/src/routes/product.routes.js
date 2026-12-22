@@ -9,9 +9,10 @@ import {
   createAdminProduct,
   updateAdminProduct,
   deleteAdminProduct,
+  getAdminInventory,
   updateVariantStock,
 } from '../controllers/product.controller.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireAdmin, requireRole } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -23,7 +24,7 @@ router.get('/', getProducts);
 
 // Admin Product Routes (/api/admin/products)
 export const adminProductRouter = Router();
-adminProductRouter.use(requireAuth);
+adminProductRouter.use(requireAuth, requireAdmin);
 
 adminProductRouter.get('/', getAdminProducts);
 adminProductRouter.get('/:id', getAdminProductById);
@@ -33,8 +34,9 @@ adminProductRouter.delete('/:id', requireRole('SUPER_ADMIN'), deleteAdminProduct
 
 // Admin Inventory Routes (/api/admin/inventory)
 export const adminInventoryRouter = Router();
-adminInventoryRouter.use(requireAuth);
+adminInventoryRouter.use(requireAuth, requireAdmin);
 
+adminInventoryRouter.get('/', getAdminInventory);
 adminInventoryRouter.patch('/:variantId', updateVariantStock);
 
 export default router;

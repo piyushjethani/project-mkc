@@ -9,9 +9,16 @@ const router = Router();
 // Public: GET /api/settings
 router.get('/', getSettings);
 
-// Admin: PUT /api/admin/settings
+// Admin: PUT / PATCH /api/admin/settings
 export const adminSettingsRouter = Router();
 adminSettingsRouter.put(
+  '/',
+  requireAuth,
+  requireRole('SUPER_ADMIN'),
+  validate(updateSettingsSchema),
+  updateSettings
+);
+adminSettingsRouter.patch(
   '/',
   requireAuth,
   requireRole('SUPER_ADMIN'),

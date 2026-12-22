@@ -2,10 +2,17 @@ import crypto from 'crypto';
 
 const getEncryptionKey = () => {
   const secret =
-    process.env.ENCRYPTION_KEY ||
-    process.env.JWT_SECRET ||
-    'muskan_collection_dev_fallback_encryption_secret_2026';
-  return crypto.createHash('sha256').update(String(secret)).digest();
+    String(process.env.ENCRYPTION_KEY || process.env.JWT_SECRET || '').trim();
+  if (secret.length >= 32) {
+    return crypto.createHash('sha256').update(secret).digest();
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('ENCRYPTION_KEY or JWT_SECRET must be configured with a strong value (32+ chars) in production.');
+  }
+  return crypto
+    .createHash('sha256')
+    .update('dev_only_muskan_encryption_fallback_change_me_2026')
+    .digest();
 };
 
 /**

@@ -1,9 +1,19 @@
 import api from './api';
-import axios from 'axios';
 
 // Dashboard
 export const getDashboardStats = async () => {
   const res = await api.get('/admin/dashboard/stats');
+  return res.data;
+};
+
+export const getSalesAnalytics = async (params = {}) => {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== null && val !== '') {
+      query.append(key, String(val));
+    }
+  });
+  const res = await api.get(`/admin/dashboard/sales-analytics?${query.toString()}`);
   return res.data;
 };
 
@@ -40,103 +50,108 @@ export const deleteAdminProduct = async (id) => {
 };
 
 // Inventory
+export const getAdminInventory = async (params = {}) => {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== null && val !== '') {
+      query.append(key, String(val));
+    }
+  });
+  const res = await api.get(`/admin/inventory?${query.toString()}`);
+  return res.data;
+};
+
 export const updateInventory = async (variantId, stock) => {
   const res = await api.patch(`/admin/inventory/${variantId}`, { stock });
   return res.data;
 };
 
-// Cloudinary Direct Signed Uploads
-export const getUploadSignature = async () => {
-  const res = await api.post('/admin/media/signature');
+// Centralized Server-Side Cloudinary Uploads (keeps API keys & secrets strictly on the backend)
+export const getUploadSignature = async (options = {}) => {
+  const res = await api.post('/admin/media/signature', undefined, {
+    signal: options?.signal,
+  });
   return res.data?.data || res.data;
 };
 
-export const uploadToCloudinary = async (file) => {
-  // 1. Try Direct Signed Upload to Cloudinary
+export const getMediaStatus = async () => {
+  const res = await api.get('/admin/media/status');
+  return res.data?.data || res.data;
+};
+
+export const uploadToCloudinary = async (file, onProgress = null, options = {}) => {
+  const signal = options?.signal;
+  const folder = options?.folder || 'muskancollection';
+  const reportProgress = (evt) => {
+    if (typeof onProgress !== 'function' || !evt) return;
+    if (evt.total && evt.total > 0) {
+      onProgress(Math.min(95, Math.round((evt.loaded * 100) / evt.total)));
+    }
+  };
+
+  const backendFormData = new FormData();
+  backendFormData.append('file', file);
+  backendFormData.append('folder', folder);
+
   try {
-    const sigData = await getUploadSignature();
-    const signature = sigData?.signature;
-    const timestamp = sigData?.timestamp;
-    const apiKey = sigData?.apiKey;
-    const cloudName = sigData?.cloudName || process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-    const folder = sigData?.folder || 'muskancollection';
-
-    if (!signature || !apiKey || !cloudName) {
-      throw new Error('Incomplete signature received from server.');
-    }
-
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('api_key', apiKey);
-    formData.append('timestamp', timestamp);
-    formData.append('signature', signature);
-    formData.append('folder', folder);
-
-    const resourceType = file.type.startsWith('video/') ? 'video' : 'image';
-    const uploadUrl = `https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`;
-
-    const uploadRes = await axios.post(uploadUrl, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
-
-    const cldData = uploadRes.data;
-
-    // Record into database
-    try {
-      await saveMediaRecord({
-        publicId: cldData.public_id,
-        url: cldData.secure_url || cldData.url,
-        type: resourceType === 'video' ? 'VIDEO' : 'IMAGE',
-        format: cldData.format,
-        size: cldData.bytes,
-        width: cldData.width,
-        height: cldData.height,
-        folder: cldData.folder || folder,
-      });
-    } catch (err) {
-      console.warn('[Admin Media] Could not record media to database:', err.message);
-    }
-
-    return {
-      url: cldData.secure_url || cldData.url,
-      publicId: cldData.public_id,
-      width: cldData.width,
-      height: cldData.height,
-      provider: 'cloudinary',
-    };
-  } catch (directErr) {
-    console.warn('[Admin Media] Direct client upload failed, routing through backend upload:', directErr.message);
-
-    // 2. Fallback to Backend Direct Upload (/api/admin/media/upload)
-    const backendFormData = new FormData();
-    backendFormData.append('file', file);
-
     const backendRes = await api.post('/admin/media/upload', backendFormData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+      signal,
+      timeout: 180000,
+      onUploadProgress: reportProgress,
     });
 
     const resData = backendRes.data?.data || backendRes.data;
+    if (!resData?.url) {
+      throw new Error(backendRes?.message || 'Cloudinary upload failed without returning a URL.');
+    }
+    if (typeof onProgress === 'function') onProgress(100);
     return {
+      id: resData.id,
       url: resData.url,
+      optimizedUrl: resData.optimizedUrl || resData.url,
+      thumbnailUrl: resData.thumbnailUrl || '',
       publicId: resData.publicId,
+      format: resData.format,
       width: resData.width,
       height: resData.height,
-      provider: resData.provider || 'local',
-      warning: resData.warning,
+      size: resData.size,
+      duration: resData.duration,
+      type: resData.type,
+      provider: resData.provider || 'cloudinary',
     };
+  } catch (uploadErr) {
+    if (
+      uploadErr?.isCanceled ||
+      uploadErr?.name === 'CanceledError' ||
+      uploadErr?.code === 'ERR_CANCELED' ||
+      uploadErr?.name === 'AbortError'
+    ) {
+      throw Object.assign(new Error('Upload cancelled.'), { isCanceled: true });
+    }
+    throw new Error(uploadErr?.message || 'Cloudinary upload failed. Please try again.');
   }
 };
 
 // Media Library
+export const getCloudinaryStatus = async () => {
+  const res = await api.get('/admin/media/status');
+  return res.data?.data || res.data;
+};
+
 export const getMediaList = async (params = {}) => {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([key, val]) => {
     if (val !== undefined && val !== null && val !== '') {
-      query.append(key, val);
+      query.append(key, String(val));
     }
   });
   const res = await api.get(`/admin/media?${query.toString()}`);
   return res;
+};
+
+export const getMediaUsage = async (id) => {
+  const res = await api.get(`/admin/media/${id}/usage`);
+  return res.data?.data || res.data;
 };
 
 export const saveMediaRecord = async (record) => {
@@ -144,8 +159,25 @@ export const saveMediaRecord = async (record) => {
   return res.data;
 };
 
-export const deleteMediaRecord = async (id) => {
-  const res = await api.delete(`/admin/media/${id}`);
+export const replaceMediaAsset = async (id, file, onProgress = null, options = {}) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await api.put(`/admin/media/${id}/replace`, formData, {
+    signal: options?.signal,
+    timeout: 180000,
+    onUploadProgress: (evt) => {
+      if (typeof onProgress === 'function' && evt?.total > 0) {
+        onProgress(Math.min(95, Math.round((evt.loaded * 100) / evt.total)));
+      }
+    },
+  });
+  if (typeof onProgress === 'function') onProgress(100);
+  return res.data?.data || res.data;
+};
+
+export const deleteMediaRecord = async (id, force = false) => {
+  const suffix = force ? '?force=true' : '';
+  const res = await api.delete(`/admin/media/${id}${suffix}`);
   return res.data;
 };
 
@@ -199,6 +231,11 @@ export const createAdminColor = async (payload) => {
 export const getAdminSizes = async () => {
   const res = await api.get('/sizes');
   return res.data;
+};
+
+export const createAdminSize = async (payload) => {
+  const res = await api.post('/admin/sizes', payload);
+  return res.data?.data || res.data;
 };
 
 export const getAdminFestivals = async () => {
@@ -462,6 +499,31 @@ export const updateAdminUpcomingVideo = async (id, payload) => {
 
 export const deleteAdminUpcomingVideo = async (id) => {
   const res = await api.delete(`/admin/upcoming-videos/${id}`);
+  return res.data;
+};
+
+// Admin Low-Stock Notifications
+export const getAdminLowStockNotifications = async (params = {}) => {
+  const query = new URLSearchParams();
+  if (params.limit) query.append('limit', String(params.limit));
+  if (params.unreadOnly) query.append('unreadOnly', 'true');
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  const res = await api.get(`/admin/notifications/low-stock${suffix}`);
+  return res.data;
+};
+
+export const getAdminLowStockUnreadCount = async () => {
+  const res = await api.get('/admin/notifications/low-stock/unread-count');
+  return res.data;
+};
+
+export const markAdminLowStockRead = async (id) => {
+  const res = await api.patch(`/admin/notifications/low-stock/${id}/read`);
+  return res.data;
+};
+
+export const markAllAdminLowStockRead = async () => {
+  const res = await api.patch('/admin/notifications/low-stock/read-all');
   return res.data;
 };
 

@@ -3,21 +3,22 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
-import { Heart } from 'lucide-react';
+import { Heart, Tag } from 'lucide-react';
 import { formatINR } from '@/lib/utils';
 import { computeProductPricing } from './product/ProductPriceBlock';
 import { useWishlistStore } from '@/store/wishlistStore';
-import { useCartStore } from '@/store/cartStore';
 import { toast } from 'sonner';
 
-export default function ProductCard({ product }) {
-  const router = useRouter();
+export default function ProductCard({
+  product,
+  showBestsellerBadge = false,
+  layout = 'default',
+}) {
   const [isHovered, setIsHovered] = useState(false);
   const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
   const isInWishlist = useWishlistStore((state) => state.isInWishlist(product.id));
-  const addItem = useCartStore((state) => state.addItem);
-  const openCart = useCartStore((state) => state.openCart);
+  const isBestseller = Boolean(product?.isBestSeller);
+  const isEditorialBestseller = layout === 'bestseller';
 
   const primaryImage =
     product.images?.find((img) => img.isPrimary)?.url ||
@@ -37,46 +38,12 @@ export default function ProductCard({ product }) {
     }
   };
 
-  const handleQuickAdd = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    const firstInStockVariant =
-      product.variants?.find((v) => (v.stock || 0) > 0) || product.variants?.[0];
-
-    if (!firstInStockVariant || (firstInStockVariant.stock || 0) <= 0) {
-      router.push(`/product/${product.slug}`);
-      return;
-    }
-
-    const effectivePrice = firstInStockVariant.priceOverride
-      ? Number(firstInStockVariant.priceOverride)
-      : Number(product.basePrice);
-
-    addItem({
-      productId: product.id,
-      variantId: firstInStockVariant.id,
-      name: product.name,
-      title: product.name,
-      sku: firstInStockVariant.sku || product.sku,
-      color: firstInStockVariant.color?.name || 'Classic',
-      colorName: firstInStockVariant.color?.name || 'Classic',
-      size: firstInStockVariant.size?.name || 'Free Size',
-      sizeName: firstInStockVariant.size?.name || 'Free Size',
-      price: effectivePrice,
-      image: primaryImage,
-      quantity: 1,
-    });
-
-    toast.success(`Added ${product.name} to bag`);
-    openCart();
-  };
-
   const pricing = computeProductPricing(
     product.basePrice,
     product.discountType,
     product.discountValue
   );
+  const showDiscount = pricing.hasDiscount && product.showDiscountOnScreen !== false;
 
   return (
     <article
@@ -85,16 +52,22 @@ export default function ProductCard({ product }) {
       onMouseLeave={() => setIsHovered(false)}
     >
       {/* Portrait Container 3:4 Ratio */}
-      <div className="relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-[var(--surface-raised)] border border-[var(--border)] shadow-sm group-hover:shadow-[0_12px_30px_-10px_rgba(0,0,0,0.45)] transition-shadow duration-250">
+      <div
+        className={`relative aspect-[3/4] w-full overflow-hidden bg-[var(--surface-raised)] transition-shadow duration-300 ${
+          isEditorialBestseller
+            ? 'rounded-[2px] border border-[var(--line)]/60 group-hover:shadow-[0_12px_28px_-12px_rgba(0,0,0,0.2)]'
+            : 'rounded-xl border border-[var(--border)] shadow-[0_2px_10px_-4px_rgba(0,0,0,0.06)] group-hover:shadow-[0_14px_32px_-12px_rgba(0,0,0,0.22)]'
+        }`}
+      >
         <Link href={`/product/${product.slug}`} className="block w-full h-full relative">
           {/* Primary Image */}
           <Image
             src={primaryImage}
             alt={product.name}
             fill
-            className={`object-cover object-top transition-all duration-250 ease-out motion-reduce:transition-none ${
+            className={`object-cover object-top transition-all duration-300 ease-out motion-reduce:transition-none ${
               isHovered && secondaryImage !== primaryImage ? 'opacity-0' : 'opacity-100'
-            } group-hover:scale-[1.04]`}
+            } group-hover:scale-[1.03]`}
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
           />
 
@@ -104,44 +77,35 @@ export default function ProductCard({ product }) {
               src={secondaryImage}
               alt={`${product.name} alternate view`}
               fill
-              className={`object-cover object-top transition-all duration-250 ease-out motion-reduce:transition-none ${
-                isHovered ? 'opacity-100 scale-[1.04]' : 'opacity-0'
+              className={`object-cover object-top transition-all duration-300 ease-out motion-reduce:transition-none ${
+                isHovered ? 'opacity-100 scale-[1.03]' : 'opacity-0'
               }`}
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
             />
           )}
         </Link>
 
-        {/* Minimal Editorial Badges */}
-        <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10 pointer-events-none">
-          {product.isNewArrival && (
-            <span className="px-2.5 py-1 rounded-md bg-[#0A0908]/90 border border-[rgba(212,175,55,0.4)] text-[#F5F1EA] text-xs font-semibold uppercase tracking-[0.08em]">
-              New
-            </span>
-          )}
-          {product.isTrending && (
-            <span className="px-2.5 py-1 rounded-md bg-[#D4AF37] text-[#111111] text-xs font-semibold uppercase tracking-[0.08em]">
-              Trending
-            </span>
-          )}
-          {pricing.hasDiscount && pricing.percentOff > 0 && (
-            <span className="px-2.5 py-1 rounded-md bg-[var(--accent)] text-white text-xs font-semibold uppercase tracking-[0.06em]">
-              {pricing.percentOff}% OFF
-            </span>
-          )}
-        </div>
+        {/* Explicit BESTSELLER Badge (renders ONLY when product is marked as bestseller) */}
+        {(isBestseller || (showBestsellerBadge && product?.isBestSeller)) && (
+          <span
+            data-testid="bestseller-badge"
+            className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-[2px] bg-[#FFFDF9]/95 border border-[#EDE3DE] text-[#78172F] text-[9.5px] sm:text-[10px] font-semibold uppercase tracking-[0.16em] leading-none shadow-xs"
+          >
+            BESTSELLER
+          </span>
+        )}
 
-        {/* Wishlist Heart Button */}
+        {/* Minimal Frosted Wishlist Heart Button */}
         <button
           type="button"
           onClick={handleWishlistClick}
           aria-pressed={isInWishlist}
           aria-label={isInWishlist ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
           title={isInWishlist ? 'Remove from wishlist' : 'Add to wishlist'}
-          className={`absolute top-3 right-3 z-10 w-9 h-9 grid place-items-center rounded-full bg-[var(--surface)]/95 border border-[var(--border)] shadow-sm transition-all duration-200 hover:scale-105 ${
+          className={`absolute top-3 right-3 z-10 w-8 h-8 grid place-items-center rounded-full border backdrop-blur-xs transition-all duration-200 hover:scale-105 ${
             isInWishlist
-              ? 'opacity-100 text-[var(--accent)]'
-              : 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 text-[var(--text-primary)]'
+              ? 'bg-[var(--surface)]/95 border-[var(--border)] text-[var(--accent)] shadow-xs'
+              : 'bg-black/20 border-white/50 text-white hover:bg-black/35'
           }`}
         >
           <Heart
@@ -150,55 +114,74 @@ export default function ProductCard({ product }) {
             }`}
           />
         </button>
-
-        {/* Desktop Slide-Up Crimson Accent CTA */}
-        <button
-          type="button"
-          onClick={handleQuickAdd}
-          className="hidden md:block absolute left-3 right-3 bottom-3 z-10 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white py-2.5 rounded-lg text-center text-xs font-semibold uppercase tracking-[0.08em] translate-y-[140%] group-hover:translate-y-0 focus-visible:translate-y-0 transition-transform duration-250 shadow-md"
-        >
-          Add to Bag
-        </button>
       </div>
 
-      {/* Mobile Touch Add to Bag button */}
-      <button
-        type="button"
-        onClick={handleQuickAdd}
-        className="md:hidden mt-3 w-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white py-2.5 rounded-lg text-center text-xs font-semibold uppercase tracking-[0.08em] transition-colors"
-      >
-        Add to Bag
-      </button>
-
-      {/* Centered Editorial Metadata */}
-      <div className="text-center pt-4 px-1 space-y-1">
-        {product.category && (
-          <p className="text-xs uppercase tracking-[0.08em] font-semibold text-[var(--text-muted)]">
-            {product.category.name}
-          </p>
-        )}
-        <Link href={`/product/${product.slug}`} className="block">
-          <h3 className="font-serif text-[17px] sm:text-[18px] font-semibold text-[var(--text-heading)] group-hover:text-[var(--gold-text)] line-clamp-1 transition-colors">
+      {/* Product Details: Editorial Left-Aligned for Bestsellers or Centered Default */}
+      {isEditorialBestseller ? (
+        <Link href={`/product/${product.slug}`} className="block text-left pt-3 space-y-1">
+          <h3 className="text-[13.5px] sm:text-[14.5px] font-medium text-[var(--text-heading)] group-hover:text-[#78172F] dark:group-hover:text-[#D6B45C] line-clamp-1 transition-colors">
             {product.name}
           </h3>
-        </Link>
-        <div className="flex items-center justify-center gap-2 text-[15px]">
-          {pricing.hasDiscount ? (
-            <>
-              <span className="font-semibold text-[var(--gold-text)]">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[13px] sm:text-[13.5px]">
+            {showDiscount ? (
+              <>
+                <span className="font-semibold text-[var(--text-heading)]">
+                  {formatINR(pricing.finalPrice)}
+                </span>
+                <span className="text-[11.5px] text-[var(--text-muted)] line-through">
+                  {formatINR(pricing.mrp)}
+                </span>
+                {pricing.percentOff > 0 && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] bg-[#FDF2F5] dark:bg-[#C2185B]/18 text-[#78172F] dark:text-[#F48FB1] text-[10px] font-semibold tracking-wide leading-none">
+                    <Tag className="w-2.5 h-2.5 shrink-0 stroke-[2]" />
+                    <span>{pricing.percentOff}% OFF</span>
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="font-medium text-[var(--text-heading)]">
                 {formatINR(pricing.finalPrice)}
               </span>
-              <span className="text-xs text-[var(--text-muted)] line-through">
-                {formatINR(pricing.mrp)}
-              </span>
-            </>
-          ) : (
-            <span className="font-semibold text-[var(--text-heading)]">
-              {formatINR(pricing.finalPrice)}
-            </span>
+            )}
+          </div>
+        </Link>
+      ) : (
+        <Link href={`/product/${product.slug}`} className="block text-center pt-3.5 px-2 space-y-1">
+          <p className="text-[10.5px] uppercase tracking-[0.14em] font-medium text-[var(--text-muted)]">
+            {product.category?.name || 'COUTURE'}
+          </p>
+          <h3 className="text-[13.5px] sm:text-[14px] font-medium text-[var(--text-heading)] group-hover:text-[var(--gold-text)] line-clamp-1 transition-colors">
+            {product.name}
+          </h3>
+          {product.shortDescription && (
+            <p className="text-[12px] text-[var(--text-muted)] line-clamp-1 leading-snug">
+              {product.shortDescription}
+            </p>
           )}
-        </div>
-      </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 text-[13px] sm:text-[13.5px]">
+            {showDiscount ? (
+              <>
+                <span className="font-semibold text-[var(--text-heading)]">
+                  {formatINR(pricing.finalPrice)}
+                </span>
+                <span className="text-[11.5px] text-[var(--text-muted)] line-through">
+                  {formatINR(pricing.mrp)}
+                </span>
+                {pricing.percentOff > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F5E6EC] dark:bg-[#C2185B]/18 text-[#7C2D49] dark:text-[#F48FB1] text-[10.5px] font-semibold tracking-wide leading-none">
+                    <Tag className="w-2.5 h-2.5 shrink-0 stroke-[2]" />
+                    <span>{pricing.percentOff}% OFF</span>
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="font-medium text-[var(--text-heading)]">
+                {formatINR(pricing.finalPrice)}
+              </span>
+            )}
+          </div>
+        </Link>
+      )}
     </article>
   );
 }

@@ -146,7 +146,7 @@ export default function FilterSidebar({ facets, onApplyMobile }) {
               value={minPrice}
               placeholder="5,000"
               onChange={(e) => updateParam('minPrice', e.target.value)}
-              className="w-full px-3 py-2 border border-[var(--line)] rounded-xl bg-[var(--surface)] text-xs text-[var(--text-primary)] focus:border-[var(--text-primary)] focus:outline-none transition-colors"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full px-3 py-2 rounded-xl text-xs"
             />
           </div>
           <div>
@@ -156,7 +156,7 @@ export default function FilterSidebar({ facets, onApplyMobile }) {
               value={maxPrice}
               placeholder="2,00,000"
               onChange={(e) => updateParam('maxPrice', e.target.value)}
-              className="w-full px-3 py-2 border border-[var(--line)] rounded-xl bg-[var(--surface)] text-xs text-[var(--text-primary)] focus:border-[var(--text-primary)] focus:outline-none transition-colors"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full px-3 py-2 rounded-xl text-xs"
             />
           </div>
         </div>

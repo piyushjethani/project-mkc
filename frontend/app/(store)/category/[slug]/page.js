@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }) {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
   try {
-    const res = await fetch(`${apiUrl}/categories/${params.slug}`);
+    const res = await fetch(`${apiUrl}/categories/${params.slug}`, { cache: 'no-store' });
     if (!res.ok) return { title: 'Category | Muskan Collection' };
     const data = await res.json();
     const cat = data?.data;
@@ -28,9 +28,9 @@ export default async function CategoryPage({ params, searchParams }) {
   queryParams.set('category', slug);
 
   const [categoryRes, productsRes, facetsRes] = await Promise.all([
-    fetch(`${apiUrl}/categories/${slug}`),
-    fetch(`${apiUrl}/products?${queryParams.toString()}`),
-    fetch(`${apiUrl}/products/facets?category=${slug}`),
+    fetch(`${apiUrl}/categories/${slug}`, { cache: 'no-store' }),
+    fetch(`${apiUrl}/products?${queryParams.toString()}`, { cache: 'no-store' }),
+    fetch(`${apiUrl}/products/facets?category=${slug}`, { cache: 'no-store' }),
   ]);
 
   if (!categoryRes.ok) {

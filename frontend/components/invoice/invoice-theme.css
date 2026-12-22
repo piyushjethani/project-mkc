@@ -6,9 +6,9 @@
 
 .invoice-root,
 .invoice-root[data-theme='light'] {
-  --inv-bg: #e9e4da;
+  --inv-bg: #ffffff;
   --inv-paper: #ffffff;
-  --inv-surface: #faf7f2;
+  --inv-surface: #ffffff;
   --inv-row-stripe: rgba(17, 17, 17, 0.04);
   --inv-border: rgba(17, 17, 17, 0.35);
   --inv-border-soft: rgba(17, 17, 17, 0.2);
@@ -24,14 +24,14 @@
   --inv-band-text: #ffffff;
   --inv-band-accent: #e6c766;
 
-  --inv-toolbar-bg: #faf7f2;
+  --inv-toolbar-bg: #ffffff;
   --inv-toolbar-text: #111111;
   --inv-toolbar-border: rgba(17, 17, 17, 0.22);
   --inv-btn-primary-bg: #a3124f;
   --inv-btn-primary-hover: #880e41;
   --inv-btn-primary-text: #ffffff;
   --inv-btn-secondary-bg: #ffffff;
-  --inv-btn-secondary-hover: #eee8de;
+  --inv-btn-secondary-hover: #f5f7fa;
   --inv-btn-secondary-text: #111111;
   --inv-btn-secondary-border: rgba(17, 17, 17, 0.35);
   --inv-shadow: 0 24px 60px rgba(17, 17, 17, 0.22);
@@ -259,20 +259,13 @@
   border-bottom: 1px solid var(--inv-border);
 }
 
-.inv-shree {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  color: var(--inv-gold);
-}
-
 .inv-brand-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 14px;
-  margin-top: 8px;
+  margin-top: 2px;
 }
 
 .inv-logo {
@@ -707,6 +700,26 @@
   color: var(--inv-text-3);
 }
 
+.inv-gst-totals-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 8px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  background-color: var(--inv-row-stripe);
+  border: 1px solid var(--inv-border-soft);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--inv-text-2);
+}
+
+.inv-gst-totals-strip strong {
+  color: var(--inv-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .inv-sign-col {
   display: flex;
   flex-direction: column;
@@ -721,9 +734,24 @@
   color: var(--inv-text);
 }
 
+.inv-sign-box {
+  width: 180px;
+  min-height: 54px;
+  margin-top: 8px;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.inv-sign-img {
+  max-width: 165px;
+  max-height: 50px;
+  object-fit: contain;
+}
+
 .inv-sign-line {
-  width: 170px;
-  margin-top: 34px;
+  width: 180px;
   margin-bottom: 6px;
   border-bottom: 1px solid var(--inv-border);
 }

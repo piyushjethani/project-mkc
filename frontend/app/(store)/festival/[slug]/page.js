@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }) {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
   try {
-    const res = await fetch(`${apiUrl}/festivals/${params.slug}`);
+    const res = await fetch(`${apiUrl}/festivals/${params.slug}`, { cache: 'no-store' });
     const data = await res.json();
     if (data.data) {
       return {
@@ -25,7 +25,7 @@ export default async function SingleFestivalPage({ params, searchParams }) {
 
   const [festRes, facetsRes, productsRes] = await Promise.all([
     fetch(`${apiUrl}/festivals/${params.slug}`, { cache: 'no-store' }),
-    fetch(`${apiUrl}/products/facets`),
+    fetch(`${apiUrl}/products/facets`, { cache: 'no-store' }),
     fetch(`${apiUrl}/products?festival=${params.slug}&${query}`, { cache: 'no-store' }),
   ]);
 

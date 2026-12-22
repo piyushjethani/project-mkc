@@ -1,21 +1,27 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Heart, Trash2, ShoppingBag, Sparkles, ArrowRight } from 'lucide-react';
 import { useWishlistStore } from '@/store/wishlistStore';
 import { useCartStore } from '@/store/cartStore';
+import { useCustomerStore } from '@/store/customerStore';
+import { useAuthStore } from '@/store/authStore';
+import { savePendingCartAction } from '@/lib/pendingCartAction';
 import { formatINR } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export default function WishlistPage() {
+  const router = useRouter();
   const items = useWishlistStore((state) => state.items);
   const removeItem = useWishlistStore((state) => state.removeItem);
   const addItemToCart = useCartStore((state) => state.addItem);
   const openCart = useCartStore((state) => state.openCart);
+  const isCustomerAuth = useCustomerStore((state) => state.isAuthenticated);
+  const isSupabaseAuth = useAuthStore((state) => state.isAuthenticated);
 
-  const handleMoveToCart = (product) => {
-    // Check if product has variants
+  const handleMoveToCart = async (product) => {
     const variant = product.variants && product.variants.length > 0
       ? product.variants.find((v) => v.stock > 0) || product.variants[0]
       : null;
@@ -28,21 +34,44 @@ export default function WishlistPage() {
     const cartItem = {
       productId: product.id,
       variantId: variant.id,
-      title: product.title,
+      productSlug: product.slug,
+      title: product.title || product.name,
+      name: product.name || product.title,
       slug: product.slug,
       price: variant.priceOverride || product.basePrice,
       image: product.primaryImage?.url || product.images?.[0]?.url || '/logo/brand-emblem.jpg',
+      colorId: variant.colorId || '',
+      sizeId: variant.sizeId || '',
       sizeName: variant.size?.name || 'Standard',
       colorName: variant.color?.name || 'Original',
       sku: variant.sku,
       maxStock: variant.stock,
       quantity: 1,
+      returnPath: '/wishlist',
     };
 
-    addItemToCart(cartItem);
-    removeItem(product.id);
-    toast.success(`Moved "${product.title}" to your Shopping Bag!`);
-    openCart();
+    if (!isCustomerAuth && !isSupabaseAuth) {
+      savePendingCartAction(cartItem);
+      toast.info('Please login to add products to your cart.');
+      router.push('/login?redirect=%2Fwishlist');
+      return;
+    }
+
+    try {
+      const res = await addItemToCart(cartItem);
+      if (!res) return;
+      removeItem(product.id);
+      toast.success('Product added to your cart successfully.');
+      openCart();
+    } catch (err) {
+      if (err?.status === 401) {
+        savePendingCartAction(cartItem);
+        toast.info('Please login to add products to your cart.');
+        router.push('/login?redirect=%2Fwishlist');
+        return;
+      }
+      toast.error(err?.message || 'Unable to move product to cart.');
+    }
   };
 
   if (items.length === 0) {
@@ -171,7 +200,7 @@ export default function WishlistPage() {
                       <span className="text-xs sm:text-sm font-bold text-burgundy">
                         {formatINR(price)}
                       </span>
-                      {originalPrice > price && (
+                      {originalPrice > price && product.showDiscountOnScreen !== false && (
                         <span className="text-xs text-[var(--text-muted)] line-through">
                           {formatINR(originalPrice)}
                         </span>

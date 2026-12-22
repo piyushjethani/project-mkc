@@ -1,9 +1,9 @@
 import rateLimit from 'express-rate-limit';
 
-// Standard API Rate Limiter
+// Standard API Rate Limiter (strict in production, generous in local development)
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 300, // 300 requests per 15 mins per IP
+  max: process.env.NODE_ENV === 'production' ? 300 : 3000,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -12,15 +12,27 @@ export const apiLimiter = rateLimit({
   },
 });
 
-// Stricter Auth Limiter (5 attempts / 15 mins)
+// Stricter Auth Limiter (10/15m in production, generous in local dev testing)
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
+  max: process.env.NODE_ENV === 'production' ? 10 : 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many authentication attempts. Please try again after 15 minutes.',
+  },
+});
+
+// Forgot Password Rate Limiter (5 attempts / 15 mins per IP)
+export const forgotPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
   max: 5,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
-    message: 'Too many login attempts. Please try again after 15 minutes.',
+    message: 'Too many password reset requests. Please try again after 15 minutes.',
   },
 });
 

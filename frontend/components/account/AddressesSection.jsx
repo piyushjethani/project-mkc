@@ -230,7 +230,7 @@ export default function AddressesSection({ customer, onDefaultAddressSync }) {
                   key={addr.id}
                   className={`rounded-xl border p-5 flex flex-col justify-between transition-all ${
                     addr.isDefault
-                      ? 'border-[var(--ink)] bg-[#FAF8F5] dark:bg-[var(--bg2)]'
+                      ? 'border-[var(--ink)] bg-[#FFFFFF] dark:bg-[var(--bg2)]'
                       : 'border-[var(--line)] bg-[var(--surface)] hover:border-[var(--ink)]/40'
                   }`}
                 >
@@ -345,7 +345,7 @@ export default function AddressesSection({ customer, onDefaultAddressSync }) {
                     type="text"
                     value={form.fullName}
                     onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                     placeholder="Receiver full name"
                   />
                   {errors.fullName && <p className="text-xs text-rose-600 mt-1">{errors.fullName}</p>}
@@ -362,7 +362,7 @@ export default function AddressesSection({ customer, onDefaultAddressSync }) {
                     onChange={(e) =>
                       setForm({ ...form, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })
                     }
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                     placeholder="9876543210"
                   />
                   {errors.phone && <p className="text-xs text-rose-600 mt-1">{errors.phone}</p>}
@@ -377,7 +377,7 @@ export default function AddressesSection({ customer, onDefaultAddressSync }) {
                   type="text"
                   value={form.houseStreet}
                   onChange={(e) => setForm({ ...form, houseStreet: e.target.value })}
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                   placeholder="House 14, Shastri Nagar Main Road"
                 />
                 {errors.houseStreet && (
@@ -394,7 +394,7 @@ export default function AddressesSection({ customer, onDefaultAddressSync }) {
                     type="text"
                     value={form.area}
                     onChange={(e) => setForm({ ...form, area: e.target.value })}
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                     placeholder="Colony or Sector"
                   />
                   {errors.area && <p className="text-xs text-rose-600 mt-1">{errors.area}</p>}
@@ -408,7 +408,7 @@ export default function AddressesSection({ customer, onDefaultAddressSync }) {
                     type="text"
                     value={form.landmark}
                     onChange={(e) => setForm({ ...form, landmark: e.target.value })}
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                     placeholder="Opposite City Park"
                   />
                 </div>
@@ -423,7 +423,7 @@ export default function AddressesSection({ customer, onDefaultAddressSync }) {
                     type="text"
                     value={form.city}
                     onChange={(e) => setForm({ ...form, city: e.target.value })}
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                     placeholder="Bhilwara"
                   />
                   {errors.city && <p className="text-xs text-rose-600 mt-1">{errors.city}</p>}
@@ -437,7 +437,7 @@ export default function AddressesSection({ customer, onDefaultAddressSync }) {
                     type="text"
                     value={form.state}
                     onChange={(e) => setForm({ ...form, state: e.target.value })}
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                     placeholder="Rajasthan"
                   />
                   {errors.state && <p className="text-xs text-rose-600 mt-1">{errors.state}</p>}
@@ -454,7 +454,7 @@ export default function AddressesSection({ customer, onDefaultAddressSync }) {
                     onChange={(e) =>
                       setForm({ ...form, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })
                     }
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                     placeholder="311001"
                   />
                   {errors.pincode && <p className="text-xs text-rose-600 mt-1">{errors.pincode}</p>}

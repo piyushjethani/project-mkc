@@ -200,7 +200,7 @@ export default function ContactPage() {
                         placeholder="e.g. Ananya Mehra"
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="w-full text-xs px-3.5 py-2.5 border border-[var(--line)] rounded-lg focus:outline-none focus:border-burgundy"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full text-xs px-3.5 py-2.5 rounded-lg"
                       />
                     </div>
                     <div>
@@ -213,7 +213,7 @@ export default function ContactPage() {
                         placeholder="e.g. 9876543210"
                         value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                        className="w-full text-xs px-3.5 py-2.5 border border-[var(--line)] rounded-lg focus:outline-none focus:border-burgundy font-mono"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full text-xs px-3.5 py-2.5 rounded-lg font-mono"
                       />
                     </div>
                   </div>
@@ -227,7 +227,7 @@ export default function ContactPage() {
                       placeholder="e.g. ananya@example.com"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className="w-full text-xs px-3.5 py-2.5 border border-[var(--line)] rounded-lg focus:outline-none focus:border-burgundy"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full text-xs px-3.5 py-2.5 rounded-lg"
                     />
                   </div>
 
@@ -241,7 +241,7 @@ export default function ContactPage() {
                       placeholder="Tell us about the outfit you are looking for, wedding date, or custom sizing requirements..."
                       value={formData.message}
                       onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                      className="w-full text-xs px-3.5 py-2.5 border border-[var(--line)] rounded-lg focus:outline-none focus:border-burgundy"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full text-xs px-3.5 py-2.5 rounded-lg"
                     />
                   </div>
 

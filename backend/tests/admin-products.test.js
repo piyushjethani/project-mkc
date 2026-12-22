@@ -83,7 +83,7 @@ describe('Phase 6: Admin Dashboard, Media, Products & Inventory CRUD', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.data.signature).toBeDefined();
       expect(res.body.data.timestamp).toBeDefined();
-      expect(res.body.data.apiKey).toBe('597181925269528');
+      expect(res.body.data.apiKey).toBe(process.env.CLOUDINARY_API_KEY);
       expect(res.body.data.cloudName).toBe('muskancollection');
       expect(res.body.data.folder).toBe('muskancollection');
     });

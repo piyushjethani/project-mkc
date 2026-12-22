@@ -6,7 +6,7 @@ import {
   updateAdminUpcomingVideo,
   deleteAdminUpcomingVideo,
 } from '../controllers/upcoming-video.controller.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -15,7 +15,7 @@ router.get('/', getUpcomingVideos);
 
 // Admin Protected Routes
 export const adminUpcomingVideoRouter = Router();
-adminUpcomingVideoRouter.use(requireAuth);
+adminUpcomingVideoRouter.use(requireAuth, requireAdmin);
 
 adminUpcomingVideoRouter.get('/', getAdminUpcomingVideos);
 adminUpcomingVideoRouter.post('/', createAdminUpcomingVideo);

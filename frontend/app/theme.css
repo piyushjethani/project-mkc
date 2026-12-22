@@ -6,14 +6,45 @@
   --sans: 'Jost', 'Inter', 'Helvetica Neue', Arial, sans-serif;
 
   /* Light Mode Surfaces */
-  --bg: #FAF7F2;
-  --bg2: #F3EFE7;
+  --bg: #FFFFFF;
+  --bg2: #FFFFFF;
   --surface: #FFFFFF;
-  --surface-raised: #F3EFE7;
-  --surface-hover: #ECE6DC;
+  --surface-raised: #FFFFFF;
+  --surface-hover: #F5F7FA;
   --border: rgba(17, 17, 17, 0.12);
-  --line: #E2DBD0;
-  --navbar-bg: #0A0908;
+  --line: #E5E7EB;
+  --navbar-bg: #FFF9F5;
+  --nav-announcement-bg: #78172F;
+  --nav-announcement-text: #FFF9F5;
+  --nav-announcement-gold: #D9B96E;
+  --nav-announcement-border: #C6A04A;
+  --nav-bg: #FFF9F5;
+  --nav-bar-bg: #FFF9F5;
+  --nav-dropdown-bg: rgba(255, 249, 245, 0.98);
+  --nav-text: #30272A;
+  --nav-text-muted: #786A6E;
+  --nav-subtitle: #B77A7C;
+  --nav-active: #C6A04A;
+  --nav-active-ink: #A37D2A;
+  --nav-border: rgba(198, 160, 74, 0.42);
+  --nav-border-strong: #C6A04A;
+  --nav-blush-bg: #F9EEEE;
+  --nav-burgundy: #78172F;
+  --nav-maroon: #941C3C;
+  --nav-champagne: #D9B96E;
+  --nav-hover-bg: #F9EEEE;
+  --nav-search-bg: #FFFFFF;
+  --nav-tooltip-bg: #FFF9F5;
+  --nav-badge-empty-bg: #F9EEEE;
+  --nav-badge-empty-text: #78172F;
+  /* #E0F3FF */
+  /* Global Input Box Theme (#FFFFFF + Black Borders) */
+  --input-bg: #ffffff;
+  --input-border: #000000;
+  --input-border-focus: #000000;
+  --input-ring: rgba(0, 0, 0, 0.18);
+  --input-text: #0F172A;
+  --input-placeholder: #6B7280;
 
   /* Light Mode Typography Colors */
   --text-heading: #111111;
@@ -63,7 +94,7 @@
   --stock-out-bg: var(--danger-bg);
 
   /* Shadcn/Semantic HSL Channels */
-  --background: 37 44% 96%;
+  --background: 0 0% 100%;
   --foreground: 0 0% 7%;
   --card: 0 0% 100%;
   --card-foreground: 0 0% 7%;
@@ -71,17 +102,17 @@
   --popover-foreground: 0 0% 7%;
   --primary: 0 0% 7%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 38 33% 93%;
+  --secondary: 0 0% 100%;
   --secondary-foreground: 30 10% 22%;
-  --muted: 38 33% 93%;
+  --muted: 210 20% 98%;
   --muted-foreground: 30 8% 34%;
   --shadcn-accent: 336 78% 43%;
   --shadcn-accent-foreground: 0 0% 100%;
   --destructive: 0 72% 45%;
   --destructive-foreground: 0 0% 98%;
-  --shadcn-border: 36 24% 85%;
-  --input: 36 24% 85%;
-  --ring: 46 65% 52%;
+  --shadcn-border: 220 13% 91%;
+  --input: 202 100% 89%;
+  --ring: 203 64% 47%;
   --radius: 0.75rem;
 }
 
@@ -94,7 +125,37 @@
   --surface-hover: #2A2725;
   --border: rgba(255, 255, 255, 0.10);
   --line: rgba(255, 255, 255, 0.10);
-  --navbar-bg: #0A0908;
+  --navbar-bg: #000000;
+  --nav-announcement-bg: #000000;
+  --nav-announcement-text: #FFFFFF;
+  --nav-announcement-gold: #D4AF37;
+  --nav-announcement-border: #3A3218;
+  --nav-bg: #000000;
+  --nav-bar-bg: #000000;
+  --nav-dropdown-bg: rgba(0, 0, 0, 0.97);
+  --nav-text: #FFFFFF;
+  --nav-text-muted: #D1D1D1;
+  --nav-subtitle: #D1D1D1;
+  --nav-active: #D4AF37;
+  --nav-active-ink: #D4AF37;
+  --nav-border: #3A3218;
+  --nav-border-strong: #D4AF37;
+  --nav-blush-bg: #161412;
+  --nav-burgundy: #941C3C;
+  --nav-maroon: #B32349;
+  --nav-champagne: #D4AF37;
+  --nav-hover-bg: #141210;
+  --nav-search-bg: #111111;
+  --nav-tooltip-bg: #141210;
+  --nav-badge-empty-bg: #1A1817;
+  --nav-badge-empty-text: #FFFFFF;
+
+  --input-bg: #1A1817;
+  --input-border: #3A3218;
+  --input-border-focus: #D4AF37;
+  --input-ring: rgba(212, 175, 55, 0.25);
+  --input-text: #F5F1EA;
+  --input-placeholder: #A9A195;
 
   /* Dark Mode Typography Colors (WCAG AA/AAA Verified) */
   --text-heading: #FFFFFF;
@@ -167,20 +228,296 @@
 /* Editorial Gold Wordmark Gradient & Slow Shimmer Sweep */
 .mc-brand-title {
   color: #D4AF37;
-  background-image: linear-gradient(
-    135deg,
-    #B8902F 0%,
-    #F1D88A 35%,
-    #D4AF37 60%,
-    #F6E299 80%,
-    #B8902F 100%
-  );
+  background-image: linear-gradient(135deg,
+      #B8902F 0%,
+      #F1D88A 35%,
+      #D4AF37 60%,
+      #F6E299 80%,
+      #B8902F 100%);
   background-size: 220% auto;
   background-position: 0% 50%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   transition: background-position 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* =========================================================================
+ * LUXURY ANIMATED METALLIC GOLD TYPOGRAPHY & DECORATIVE SYSTEM (About Section)
+ * Champagne Gold · Metallic Gold · Warm Amber · Subtle Bronze
+ * Pure CSS keyframes, GPU-friendly, accessible, light/dark theme adaptive.
+ * ========================================================================= */
+@keyframes mc-gold-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes mc-gold-rule-flow {
+  0% {
+    background-position: 200% 50%;
+  }
+  100% {
+    background-position: -200% 50%;
+  }
+}
+
+/* Readable metallic gold gradient text for white / light surfaces */
+.mc-gold-text {
+  color: #9A701C;
+  background-image: linear-gradient(
+    110deg,
+    #775313 0%,
+    #A27820 22%,
+    #C69B3A 40%,
+    #DFBA5E 50%,
+    #B08324 62%,
+    #885E16 80%,
+    #775313 100%
+  );
+  background-size: 240% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: mc-gold-shimmer 7.5s ease-in-out infinite;
+  transition: filter 350ms ease;
+}
+
+.mc-gold-text:hover {
+  filter: brightness(1.06);
+}
+
+/* Luminous champagne gold gradient text for dark couture & media-overlay surfaces */
+.mc-gold-text-luminous,
+:root[data-theme='dark'] .mc-gold-text {
+  color: #E6C766;
+  background-image: linear-gradient(
+    110deg,
+    #B88D2D 0%,
+    #D8B14E 20%,
+    #F5E3AC 42%,
+    #FFF0C2 50%,
+    #E0B956 64%,
+    #BD9131 82%,
+    #B88D2D 100%
+  );
+  background-size: 240% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: mc-gold-shimmer 7.5s ease-in-out infinite;
+  transition: filter 350ms ease;
+}
+
+.mc-gold-text-luminous:hover,
+:root[data-theme='dark'] .mc-gold-text:hover {
+  filter: brightness(1.08);
+}
+
+/* Luxury animated gold display headings */
+.mc-gold-heading {
+  color: #8C6518;
+  background-image: linear-gradient(
+    115deg,
+    #6E4C10 0%,
+    #9C721D 20%,
+    #C49836 38%,
+    #E2BE64 50%,
+    #BA8E2C 62%,
+    #865F17 82%,
+    #6E4C10 100%
+  );
+  background-size: 250% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 1px rgba(154, 112, 28, 0.14));
+  animation: mc-gold-shimmer 8.5s ease-in-out infinite;
+  transition: filter 400ms ease, letter-spacing 400ms ease;
+}
+
+.mc-gold-heading:hover {
+  filter: drop-shadow(0 2px 8px rgba(196, 152, 54, 0.28));
+}
+
+.mc-gold-heading-luminous,
+:root[data-theme='dark'] .mc-gold-heading {
+  color: #E6C766;
+  background-image: linear-gradient(
+    115deg,
+    #B3882B 0%,
+    #D8B14C 22%,
+    #F3DFA0 42%,
+    #FFF3CC 50%,
+    #E0B954 62%,
+    #BA8F30 82%,
+    #B3882B 100%
+  );
+  background-size: 250% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(212, 175, 55, 0.22));
+  animation: mc-gold-shimmer 8.5s ease-in-out infinite;
+  transition: filter 400ms ease;
+}
+
+.mc-gold-heading-luminous:hover,
+:root[data-theme='dark'] .mc-gold-heading:hover {
+  filter: drop-shadow(0 2px 14px rgba(230, 199, 102, 0.36));
+}
+
+/* Decorative animated gold underline accent below important headings */
+.mc-gold-underline {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 0.45rem;
+}
+
+.mc-gold-underline::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 1.5px;
+  width: clamp(3rem, 36%, 6.5rem);
+  border-radius: 9999px;
+  background-image: linear-gradient(
+    90deg,
+    rgba(138, 98, 22, 0.15) 0%,
+    #B88D2E 28%,
+    #EAD07E 50%,
+    #B88D2E 72%,
+    rgba(138, 98, 22, 0.15) 100%
+  );
+  background-size: 220% 100%;
+  animation: mc-gold-rule-flow 6.5s linear infinite;
+  transition: width 450ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
+}
+
+.mc-gold-underline:hover::after,
+section:hover > * > .mc-gold-underline::after,
+section:hover > .mc-gold-underline::after {
+  width: clamp(4.25rem, 58%, 9.5rem);
+}
+
+.mc-gold-underline-center::after {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.mc-gold-underline-right::after {
+  left: auto;
+  right: 0;
+}
+
+/* Tapering metallic gold accent divider lines */
+.mc-gold-rule {
+  height: 1px;
+  background-image: linear-gradient(
+    90deg,
+    rgba(198, 155, 58, 0.08) 0%,
+    #C49A3A 35%,
+    #F2DA8E 55%,
+    #A67B20 85%,
+    rgba(166, 123, 32, 0.08) 100%
+  );
+  background-size: 220% 100%;
+  animation: mc-gold-rule-flow 7s linear infinite;
+}
+
+/* Subtle metallic gold pill badge (Founder badge, Journey year) */
+.mc-gold-pill {
+  border: 1px solid rgba(186, 143, 44, 0.42);
+  background: linear-gradient(135deg, rgba(246, 226, 153, 0.14) 0%, rgba(186, 143, 44, 0.06) 100%);
+  box-shadow: 0 2px 10px -4px rgba(154, 112, 28, 0.18);
+  transition: border-color 300ms ease, box-shadow 300ms ease, transform 300ms ease;
+}
+
+.mc-gold-pill:hover {
+  border-color: rgba(196, 152, 54, 0.72);
+  box-shadow: 0 4px 14px -4px rgba(186, 143, 44, 0.28);
+}
+
+:root[data-theme='dark'] .mc-gold-pill {
+  border-color: rgba(212, 175, 55, 0.45);
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.14) 0%, rgba(184, 141, 45, 0.06) 100%);
+  box-shadow: 0 2px 12px -4px rgba(212, 175, 55, 0.18);
+}
+
+/* Soft gold hover elevation for couture cards */
+.mc-gold-card {
+  transition: border-color 300ms ease, box-shadow 350ms ease, transform 300ms ease;
+}
+
+.mc-gold-card:hover {
+  border-color: rgba(196, 152, 54, 0.58);
+  box-shadow: 0 12px 28px -16px rgba(154, 112, 28, 0.28);
+  transform: translateY(-2px);
+}
+
+/* Metallic gold icon tile accent */
+.mc-gold-icon-box {
+  border-color: rgba(186, 143, 44, 0.34);
+  background: linear-gradient(145deg, rgba(246, 226, 153, 0.16) 0%, rgba(186, 143, 44, 0.05) 100%);
+  color: #9E7420;
+  box-shadow: 0 2px 8px -4px rgba(154, 112, 28, 0.22);
+  transition: border-color 300ms ease, box-shadow 300ms ease, color 300ms ease;
+}
+
+:root[data-theme='dark'] .mc-gold-icon-box {
+  border-color: rgba(212, 175, 55, 0.36);
+  color: #E6C766;
+}
+
+.mc-gold-card:hover .mc-gold-icon-box {
+  border-color: rgba(196, 152, 54, 0.65);
+  box-shadow: 0 4px 12px -4px rgba(196, 152, 54, 0.32);
+}
+
+/* Luxury metallic gold timeline node bead */
+.mc-gold-dot {
+  background: radial-gradient(circle at 35% 30%, #F7E7B4 0%, #D4AF37 48%, #9A701C 100%);
+  box-shadow: 0 0 0 4px var(--bg), 0 0 12px rgba(212, 175, 55, 0.42);
+}
+
+/* Animated vertical metallic gold accent bar for Founder quote */
+.mc-gold-quote-border {
+  border-left: 2.5px solid transparent;
+  border-image: linear-gradient(180deg, #8C6518 0%, #DFBA5E 50%, #9A701C 100%) 1;
+}
+
+@supports not (-webkit-background-clip: text) {
+  .mc-gold-text,
+  .mc-gold-heading {
+    background: none;
+    color: #9A701C;
+    -webkit-text-fill-color: #9A701C;
+  }
+  .mc-gold-text-luminous,
+  .mc-gold-heading-luminous,
+  :root[data-theme='dark'] .mc-gold-text,
+  :root[data-theme='dark'] .mc-gold-heading {
+    background: none;
+    color: #E6C766;
+    -webkit-text-fill-color: #E6C766;
+  }
+}
+
+:root:not([data-theme='dark']) .mc-store-header .mc-brand-title,
+:root:not([data-theme='dark']) .mc-drawer-header .mc-brand-title {
+  color: #C6A04A;
+  background-image: linear-gradient(135deg,
+      #A47D27 0%,
+      #C6A04A 42%,
+      #D9B96E 65%,
+      #9E7822 100%);
 }
 
 .group:hover .mc-brand-title,
@@ -214,12 +551,15 @@
   border-radius: 0.5rem;
   transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease, transform 150ms ease;
 }
+
 .btn-primary:hover:not(:disabled) {
   opacity: 0.92;
 }
+
 .btn-primary:active:not(:disabled) {
   transform: scale(0.985);
 }
+
 .btn-primary:disabled {
   background-color: var(--surface-raised);
   color: var(--text-disabled);
@@ -244,14 +584,17 @@
   border-radius: 0.5rem;
   transition: background-color 200ms ease, border-color 200ms ease, transform 150ms ease, box-shadow 200ms ease;
 }
+
 .btn-accent:hover:not(:disabled) {
   background-color: var(--accent-hover);
   border-color: var(--accent-hover);
   box-shadow: 0 8px 24px -6px rgba(194, 24, 91, 0.45);
 }
+
 .btn-accent:active:not(:disabled) {
   transform: scale(0.985);
 }
+
 .btn-accent:disabled {
   background-color: var(--surface-raised);
   color: var(--text-disabled);
@@ -276,18 +619,357 @@
   border-radius: 0.5rem;
   transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, transform 150ms ease;
 }
+
 :root:not([data-theme='dark']) .btn-secondary {
   border-color: rgba(17, 17, 17, 0.30);
 }
+
 .btn-secondary:hover:not(:disabled) {
   background-color: var(--surface-raised);
   border-color: var(--text-primary);
 }
+
 .btn-secondary:active:not(:disabled) {
   transform: scale(0.985);
 }
+
 .btn-secondary:disabled {
   color: var(--text-disabled);
   border-color: var(--border);
   cursor: not-allowed;
+}
+
+/* =========================================================================
+ * ADMIN DASHBOARD LUXURY THEME SYSTEM (Isolated from Storefront)
+ * Light Mode: Warm Ivory #F7F5EF & Antique Gold #C9A34A
+ * Dark Mode: Charcoal Obsidian #151515 & Champagne Gold #D6B45C
+ * ========================================================================= */
+:root:not([data-theme='dark']) .mc-admin-shell {
+  --adm-bg: #F7F5EF;
+  --adm-sidebar-bg: #FBFAF6;
+  --adm-card-bg: #FFFFFF;
+  --adm-card-alt: #FAF8F2;
+  --adm-text: #252321;
+  --adm-text-muted: #77736B;
+  --adm-gold: #C9A34A;
+  --adm-gold-hover: #B69036;
+  --adm-gold-ink: #8E6B1E;
+  --adm-btn-bg: #D6B45C;
+  --adm-btn-hover: #C9A34A;
+  --adm-btn-text: #FFFFFF;
+  --adm-border: #E9E2D5;
+  --adm-active-bg: #F3EBD9;
+  --adm-hover-bg: #F4EFE3;
+  --adm-input-bg: #FFFFFF;
+  --adm-table-head: #FAF8F3;
+
+  --bg: #F7F5EF;
+  --bg2: #FAF8F2;
+  --surface: #FFFFFF;
+  --surface-raised: #FAF8F2;
+  --surface-hover: #F4EFE3;
+  --border: #E9E2D5;
+  --line: #E9E2D5;
+  --text-heading: #252321;
+  --text-heading-sub: #252321;
+  --text-primary: #252321;
+  --text-body: #34302C;
+  --text-secondary: #77736B;
+  --text-muted: #77736B;
+  --text-label: #77736B;
+  --input-bg: #FFFFFF;
+  --input-border: #E9E2D5;
+  --input-border-focus: #C9A34A;
+  --input-text: #252321;
+  --input-placeholder: #77736B;
+  --gold: #C9A34A;
+  --gold-soft: #D6B45C;
+  --gold-text: #8E6B1E;
+  --btn: #D6B45C;
+  --btnink: #FFFFFF;
+}
+
+:root[data-theme='dark'] .mc-admin-shell {
+  --adm-bg: #151515;
+  --adm-sidebar-bg: #1B1A18;
+  --adm-card-bg: #22211F;
+  --adm-card-alt: #292723;
+  --adm-text: #F5F1E8;
+  --adm-text-muted: #B5ADA0;
+  --adm-gold: #D6B45C;
+  --adm-gold-hover: #E2C36F;
+  --adm-gold-ink: #D6B45C;
+  --adm-btn-bg: #D6B45C;
+  --adm-btn-hover: #C9A34A;
+  --adm-btn-text: #FFFFFF;
+  --adm-border: #39352E;
+  --adm-active-bg: #39301F;
+  --adm-hover-bg: #302B21;
+  --adm-input-bg: #252421;
+  --adm-table-head: #292723;
+
+  --bg: #151515;
+  --bg2: #1B1A18;
+  --surface: #22211F;
+  --surface-raised: #292723;
+  --surface-hover: #302B21;
+  --border: #39352E;
+  --line: #39352E;
+  --text-heading: #F5F1E8;
+  --text-heading-sub: #F5F1E8;
+  --text-primary: #F5F1E8;
+  --text-body: #E4DED4;
+  --text-secondary: #B5ADA0;
+  --text-muted: #B5ADA0;
+  --text-label: #B5ADA0;
+  --gold: #D6B45C;
+  --gold-soft: #E2C36F;
+  --gold-text: #D6B45C;
+  --input-bg: #252421;
+  --input-border: #39352E;
+  --input-border-focus: #D6B45C;
+  --input-text: #F5F1E8;
+  --input-placeholder: #B5ADA0;
+  --btn: #D6B45C;
+  --btnink: #FFFFFF;
+}
+
+:root:not([data-theme='dark']) .mc-admin-shell .mc-brand-title {
+  color: #B38D34;
+  background-image: linear-gradient(135deg,
+      #987320 0%,
+      #C9A34A 45%,
+      #D9B96E 70%,
+      #8E6A1A 100%);
+}
+
+/* Global Admin Input, Select & Textarea Unification */
+.mc-admin-shell input:where(:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='hidden']):not([type='color']):not([type='submit']):not([type='button']):not([type='reset']):not(.mc-admin-search-input)),
+.mc-admin-shell select,
+.mc-admin-shell textarea {
+  background-color: var(--adm-input-bg) !important;
+  color: var(--adm-text) !important;
+  border-color: var(--adm-border) !important;
+}
+
+.mc-admin-shell input::placeholder,
+.mc-admin-shell textarea::placeholder {
+  color: var(--adm-text-muted) !important;
+}
+
+.mc-admin-shell input:where(:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='hidden']):not([type='color']):not([type='submit']):not([type='button']):not([type='reset']):not(.mc-admin-search-input)):focus,
+.mc-admin-shell select:focus,
+.mc-admin-shell textarea:focus {
+  border-color: var(--adm-gold) !important;
+  box-shadow: 0 0 0 2px rgba(201, 163, 74, 0.22) !important;
+  outline: none !important;
+}
+
+.mc-admin-shell select option {
+  background-color: var(--adm-card-bg);
+  color: var(--adm-text);
+}
+
+/* Global Admin Surface, Border, Typography & Hover Harmonization */
+.mc-admin-shell .bg-white:not(input):not(textarea):not(select),
+.mc-admin-shell .bg-\[\#ffffff\]:not(input):not(textarea):not(select),
+.mc-admin-shell .bg-\[\#FFFFFF\]:not(input):not(textarea):not(select),
+.mc-admin-shell .bg-\[\#fbf9f6\]:not(input):not(textarea):not(select),
+.mc-admin-shell .bg-offwhite {
+  background-color: var(--adm-card-bg) !important;
+}
+
+.mc-admin-shell .bg-blush,
+.mc-admin-shell .bg-blush\/10,
+.mc-admin-shell .bg-blush\/20,
+.mc-admin-shell .bg-blush\/30,
+.mc-admin-shell .bg-blush\/40,
+.mc-admin-shell .bg-blush\/50,
+.mc-admin-shell .bg-blush\/60,
+.mc-admin-shell .bg-rose-light,
+.mc-admin-shell .bg-rose-light\/10,
+.mc-admin-shell .bg-rose-light\/20,
+.mc-admin-shell .bg-rose-light\/30,
+.mc-admin-shell .bg-rose-light\/40,
+.mc-admin-shell .bg-rose-light\/50,
+.mc-admin-shell .bg-slate-50,
+.mc-admin-shell .bg-slate-100,
+.mc-admin-shell .bg-\[\#F8F6F2\],
+.mc-admin-shell .bg-\[\#FAF8F5\],
+.mc-admin-shell .bg-\[\#F9FAFB\],
+.mc-admin-shell .bg-\[\#F3F4F6\]:not(input):not(select):not(textarea) {
+  background-color: var(--adm-card-alt) !important;
+}
+
+.mc-admin-shell .hover\:bg-blush:hover,
+.mc-admin-shell .hover\:bg-blush\/15:hover,
+.mc-admin-shell .hover\:bg-blush\/20:hover,
+.mc-admin-shell .hover\:bg-blush\/30:hover,
+.mc-admin-shell .hover\:bg-blush\/40:hover,
+.mc-admin-shell .hover\:bg-blush\/60:hover,
+.mc-admin-shell .hover\:bg-rose-light:hover,
+.mc-admin-shell .hover\:bg-slate-50:hover,
+.mc-admin-shell .hover\:bg-slate-100:hover,
+.mc-admin-shell .hover\:bg-\[\#F9FAFB\]:hover {
+  background-color: var(--adm-hover-bg) !important;
+}
+
+.mc-admin-shell .border-slate-200,
+.mc-admin-shell .border-slate-300,
+.mc-admin-shell .border-rose-light,
+.mc-admin-shell .border-rose-light\/40,
+.mc-admin-shell .border-rose-light\/50,
+.mc-admin-shell .border-rose-light\/60,
+.mc-admin-shell .border-rose-light\/80,
+.mc-admin-shell .border-\[\#E5E7EB\],
+.mc-admin-shell .border-\[\#D1D5DB\] {
+  border-color: var(--adm-border) !important;
+}
+
+.mc-admin-shell .divide-rose-light> :not([hidden])~ :not([hidden]),
+.mc-admin-shell .divide-rose-light\/40> :not([hidden])~ :not([hidden]),
+.mc-admin-shell .divide-rose-light\/60> :not([hidden])~ :not([hidden]),
+.mc-admin-shell .divide-slate-200> :not([hidden])~ :not([hidden]),
+.mc-admin-shell .divide-\[\#F3F4F6\]> :not([hidden])~ :not([hidden]) {
+  border-color: var(--adm-border) !important;
+}
+
+.mc-admin-shell .text-burgundy,
+.mc-admin-shell .text-ink,
+.mc-admin-shell .text-slate-900,
+.mc-admin-shell .text-slate-800,
+.mc-admin-shell .text-\[\#111111\],
+.mc-admin-shell .text-\[\#1C1C1C\],
+.mc-admin-shell .text-\[\#0F172A\] {
+  color: var(--adm-text) !important;
+}
+
+.mc-admin-shell .text-slate-700,
+.mc-admin-shell .text-slate-600,
+.mc-admin-shell .text-slate-500,
+.mc-admin-shell .text-slate-400,
+.mc-admin-shell .text-\[\#6B7280\],
+.mc-admin-shell .text-\[\#4B5563\],
+.mc-admin-shell .text-\[\#374151\] {
+  color: var(--adm-text-muted) !important;
+}
+
+.mc-admin-shell .text-rose-gold {
+  color: var(--adm-gold-ink) !important;
+}
+
+.mc-admin-shell .bg-burgundy {
+  background-color: var(--adm-btn-bg) !important;
+  color: var(--adm-btn-text) !important;
+  border-color: var(--adm-btn-bg) !important;
+}
+
+.mc-admin-shell .bg-burgundy:hover,
+.mc-admin-shell .hover\:bg-burgundy:hover,
+.mc-admin-shell .hover\:bg-deep-rose:hover {
+  background-color: var(--adm-btn-hover) !important;
+  color: var(--adm-btn-text) !important;
+}
+
+/* Dark mode semantic badge & alert contrast inside admin panel */
+:root[data-theme='dark'] .mc-admin-shell .bg-emerald-50,
+:root[data-theme='dark'] .mc-admin-shell .bg-emerald-100,
+:root[data-theme='dark'] .mc-admin-shell .bg-green-50,
+:root[data-theme='dark'] .mc-admin-shell .bg-green-100 {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+}
+
+:root[data-theme='dark'] .mc-admin-shell .text-emerald-700,
+:root[data-theme='dark'] .mc-admin-shell .text-emerald-800,
+:root[data-theme='dark'] .mc-admin-shell .text-green-700,
+:root[data-theme='dark'] .mc-admin-shell .text-green-800 {
+  color: #6EE7B7 !important;
+}
+
+:root[data-theme='dark'] .mc-admin-shell .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+:root[data-theme='dark'] .mc-admin-shell .bg-amber-50,
+:root[data-theme='dark'] .mc-admin-shell .bg-amber-100,
+:root[data-theme='dark'] .mc-admin-shell .bg-orange-50,
+:root[data-theme='dark'] .mc-admin-shell .bg-orange-100 {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+}
+
+:root[data-theme='dark'] .mc-admin-shell .text-amber-700,
+:root[data-theme='dark'] .mc-admin-shell .text-amber-800,
+:root[data-theme='dark'] .mc-admin-shell .text-orange-700,
+:root[data-theme='dark'] .mc-admin-shell .text-orange-800 {
+  color: #FCD34D !important;
+}
+
+:root[data-theme='dark'] .mc-admin-shell .border-amber-200,
+:root[data-theme='dark'] .mc-admin-shell .border-amber-300,
+:root[data-theme='dark'] .mc-admin-shell .border-orange-200 {
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+
+:root[data-theme='dark'] .mc-admin-shell .bg-rose-50,
+:root[data-theme='dark'] .mc-admin-shell .bg-rose-100,
+:root[data-theme='dark'] .mc-admin-shell .bg-red-50,
+:root[data-theme='dark'] .mc-admin-shell .bg-red-100 {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+}
+
+:root[data-theme='dark'] .mc-admin-shell .text-rose-600,
+:root[data-theme='dark'] .mc-admin-shell .text-rose-700,
+:root[data-theme='dark'] .mc-admin-shell .text-rose-800,
+:root[data-theme='dark'] .mc-admin-shell .text-red-600,
+:root[data-theme='dark'] .mc-admin-shell .text-red-700,
+:root[data-theme='dark'] .mc-admin-shell .text-red-800 {
+  color: #FDA4AF !important;
+}
+
+:root[data-theme='dark'] .mc-admin-shell .border-rose-200,
+:root[data-theme='dark'] .mc-admin-shell .border-red-200 {
+  border-color: rgba(244, 63, 94, 0.3) !important;
+}
+
+:root[data-theme='dark'] .mc-admin-shell .bg-blue-50,
+:root[data-theme='dark'] .mc-admin-shell .bg-blue-100,
+:root[data-theme='dark'] .mc-admin-shell .bg-sky-50,
+:root[data-theme='dark'] .mc-admin-shell .bg-sky-100,
+:root[data-theme='dark'] .mc-admin-shell .bg-indigo-50,
+:root[data-theme='dark'] .mc-admin-shell .bg-purple-50,
+:root[data-theme='dark'] .mc-admin-shell .bg-purple-100 {
+  background-color: rgba(214, 180, 92, 0.14) !important;
+}
+
+:root[data-theme='dark'] .mc-admin-shell .text-blue-700,
+:root[data-theme='dark'] .mc-admin-shell .text-blue-800,
+:root[data-theme='dark'] .mc-admin-shell .text-sky-700,
+:root[data-theme='dark'] .mc-admin-shell .text-sky-800,
+:root[data-theme='dark'] .mc-admin-shell .text-indigo-700,
+:root[data-theme='dark'] .mc-admin-shell .text-purple-700,
+:root[data-theme='dark'] .mc-admin-shell .text-purple-800 {
+  color: #D6B45C !important;
+}
+
+:root[data-theme='dark'] .mc-admin-shell .border-blue-200,
+:root[data-theme='dark'] .mc-admin-shell .border-blue-300,
+:root[data-theme='dark'] .mc-admin-shell .border-sky-200,
+:root[data-theme='dark'] .mc-admin-shell .border-purple-200 {
+  border-color: rgba(214, 180, 92, 0.3) !important;
+}
+
+.mc-admin-shell input.mc-admin-search-input,
+.mc-admin-shell input.mc-admin-search-input:focus {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--adm-text);
+}
+
+:root[data-theme='dark'] .mc-admin-shell input.mc-admin-search-input,
+:root[data-theme='dark'] .mc-admin-shell input.mc-admin-search-input:focus {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--adm-text);
 }

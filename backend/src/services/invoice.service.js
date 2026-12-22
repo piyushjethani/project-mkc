@@ -18,7 +18,7 @@ export const INVOICE_STORAGE_ROOT = path.resolve(
 );
 
 const DEFAULT_INVOICE_TERMS =
-  'Goods once sold will not be exchanged unless found with manufacturing defect before use.\nAll subject to Bhilwara jurisdiction only.\nE&OE';
+  'NO CLAIM, NO GUARANTEE, NO EXCHANGE.\nGoods once sold will not be exchanged unless found with manufacturing defect before use.\nAll subject to Bhilwara jurisdiction only.\nE. & O.E.';
 
 export function sanitizeInvoiceFilename(invoiceNumber) {
   return String(invoiceNumber || 'invoice').replace(/[^a-zA-Z0-9._-]/g, '-');
@@ -39,11 +39,11 @@ export async function getOrInitStoreSettings() {
     await prisma.$executeRaw`
       INSERT IGNORE INTO store_settings (
         id, business_name, address, city, pincode, gstin, state, state_code,
-        phone_1, phone_2, logo_path, invoice_terms, invoice_prefix, created_at, updated_at
+        phone_1, phone_2, logo_path, signature_path, invoice_terms, invoice_prefix, created_at, updated_at
       ) VALUES (
         'default',
         'MUSKAN COLLECTION',
-        'Shop No. 13 & 26, D Plaza, Azad Chowk',
+        '2nd Floor, Azad Chowk',
         'Bhilwara',
         '311001',
         '08AFIPJ8349C1ZC',
@@ -52,6 +52,7 @@ export async function getOrInitStoreSettings() {
         '98293-56967',
         '92146-33654',
         'frontend/public/logo/brand-emblem.jpg',
+        'frontend/public/logo/authorised-signature.png',
         ${DEFAULT_INVOICE_TERMS},
         'MC',
         NOW(3),
@@ -195,6 +196,8 @@ export async function generateInvoiceForOrder(orderId, { enqueueEmail = true } =
   await ensureInvoiceCounter(prisma, financialYear);
 
   // Allocate sequential number + insert immutable invoice in ONE atomic transaction (with deadlock/idempotency handling)
+  const prefix = String(storeSettings.invoicePrefix || 'MC').trim().toUpperCase();
+  const invPrefixStr = `${prefix}/${financialYear}/`;
   let createdInvoice;
   for (let txAttempt = 0; txAttempt < 4; txAttempt++) {
     try {
@@ -202,15 +205,31 @@ export async function generateInvoiceForOrder(orderId, { enqueueEmail = true } =
         const rows = await tx.$queryRaw`
           SELECT last_number FROM invoice_counters WHERE financial_year = ${financialYear} FOR UPDATE
         `;
-        const currentLast = Number(rows?.[0]?.last_number ?? 3004);
-        const nextNum = currentLast + 1;
+        const counterLast = Number(rows?.[0]?.last_number ?? 3004);
+
+        // Guard against counter lag behind existing invoices for the same FY
+        const existingInvoices = await tx.invoice.findMany({
+          where: { financialYear },
+          select: { invoiceNumber: true },
+        });
+        let maxExistingSeq = counterLast;
+        for (const invRow of existingInvoices) {
+          if (invRow.invoiceNumber?.startsWith(invPrefixStr)) {
+            const suffix = invRow.invoiceNumber.slice(invPrefixStr.length);
+            if (/^\d+$/.test(suffix)) {
+              const seq = Number(suffix);
+              if (seq > maxExistingSeq) maxExistingSeq = seq;
+            }
+          }
+        }
+
+        const nextNum = Math.max(counterLast, maxExistingSeq) + 1 + txAttempt;
 
         await tx.$executeRaw`
           UPDATE invoice_counters SET last_number = ${nextNum}, updated_at = NOW(3) WHERE financial_year = ${financialYear}
         `;
 
-        const prefix = String(storeSettings.invoicePrefix || 'MC').trim().toUpperCase();
-        const invoiceNumber = `${prefix}/${financialYear}/${String(nextNum).padStart(6, '0')}`;
+        const invoiceNumber = `${invPrefixStr}${String(nextNum).padStart(6, '0')}`;
 
         return tx.invoice.create({
           data: {
@@ -249,12 +268,16 @@ export async function generateInvoiceForOrder(orderId, { enqueueEmail = true } =
       });
       break;
     } catch (err) {
-      // Handle concurrent P2002 race idempotently by returning existing invoice
+      // Handle concurrent P2002 race idempotently by returning existing invoice for order or retrying number collision
       if (err.code === 'P2002') {
         const fallback = await prisma.invoice.findUnique({ where: { orderId: order.id } });
         if (fallback) {
           createdInvoice = fallback;
           break;
+        }
+        if (txAttempt < 3) {
+          await new Promise((r) => setTimeout(r, 30 * (txAttempt + 1)));
+          continue;
         }
       }
       // Retry on transient InnoDB deadlock / write conflict
@@ -307,17 +330,33 @@ export async function generateCreditNoteForOrder(orderId, reason = 'Order cancel
   const financialYear = getFinancialYear(new Date());
   await ensureInvoiceCounter(prisma, financialYear);
 
+  const cnPrefixStr = `CN/${financialYear}/`;
   const cn = await prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw`
       SELECT credit_note_last_number FROM invoice_counters WHERE financial_year = ${financialYear} FOR UPDATE
     `;
-    const nextCn = Number(rows?.[0]?.credit_note_last_number ?? 0) + 1;
+    const counterLast = Number(rows?.[0]?.credit_note_last_number ?? 0);
+    const existingCns = await tx.creditNote.findMany({
+      where: { financialYear },
+      select: { creditNoteNumber: true },
+    });
+    let maxExistingCn = counterLast;
+    for (const cnRow of existingCns) {
+      if (cnRow.creditNoteNumber?.startsWith(cnPrefixStr)) {
+        const suffix = cnRow.creditNoteNumber.slice(cnPrefixStr.length);
+        if (/^\d+$/.test(suffix)) {
+          const seq = Number(suffix);
+          if (seq > maxExistingCn) maxExistingCn = seq;
+        }
+      }
+    }
+    const nextCn = Math.max(counterLast, maxExistingCn) + 1;
 
     await tx.$executeRaw`
       UPDATE invoice_counters SET credit_note_last_number = ${nextCn}, updated_at = NOW(3) WHERE financial_year = ${financialYear}
     `;
 
-    const creditNoteNumber = `CN/${financialYear}/${String(nextCn).padStart(6, '0')}`;
+    const creditNoteNumber = `${cnPrefixStr}${String(nextCn).padStart(6, '0')}`;
 
     return tx.creditNote.create({
       data: {

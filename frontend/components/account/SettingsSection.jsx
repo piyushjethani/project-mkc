@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Bell, Loader2, ShieldAlert, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Bell, Loader2, Mail, MessageCircle, Save, ShieldAlert, Trash2, X } from 'lucide-react';
 import {
   deleteCustomerAccountApi,
   updateAccountSettings,
@@ -17,7 +17,13 @@ export default function SettingsSection({ customer, onCustomerUpdated }) {
   const [prefs, setPrefs] = useState({
     notifyEmailOrders: customer?.notifyEmailOrders ?? true,
     notifySmsOrders: customer?.notifySmsOrders ?? true,
-    notifyOffers: customer?.notifyOffers ?? false,
+    whatsappNumber: customer?.whatsappNumber || customer?.phone || '',
+    notifyEmailNewProduct: customer?.notifyEmailNewProduct ?? false,
+    notifyEmailNewOffer: customer?.notifyEmailNewOffer ?? false,
+    notifyEmailPromo: customer?.notifyEmailPromo ?? false,
+    notifyWhatsappNewProduct: customer?.notifyWhatsappNewProduct ?? false,
+    notifyWhatsappNewOffer: customer?.notifyWhatsappNewOffer ?? false,
+    notifyWhatsappPromo: customer?.notifyWhatsappPromo ?? false,
   });
   const [savingKey, setSavingKey] = useState(null);
 
@@ -45,6 +51,41 @@ export default function SettingsSection({ customer, onCustomerUpdated }) {
     }
   };
 
+  const emailMasterEnabled =
+    prefs.notifyEmailNewProduct || prefs.notifyEmailNewOffer || prefs.notifyEmailPromo;
+  const whatsappMasterEnabled =
+    prefs.notifyWhatsappNewProduct || prefs.notifyWhatsappNewOffer || prefs.notifyWhatsappPromo;
+
+  const handleChannelMasterToggle = async (channel) => {
+    const isEmail = channel === 'EMAIL';
+    const nextVal = isEmail ? !emailMasterEnabled : !whatsappMasterEnabled;
+    const payload = isEmail
+      ? {
+          notifyOffers: nextVal,
+          notifyEmailNewProduct: nextVal,
+          notifyEmailNewOffer: nextVal,
+          notifyEmailPromo: nextVal,
+        }
+      : {
+          notifyWhatsappNewProduct: nextVal,
+          notifyWhatsappNewOffer: nextVal,
+          notifyWhatsappPromo: nextVal,
+        };
+    setPrefs((prev) => ({ ...prev, ...payload }));
+    setSavingKey(`master_${channel}`);
+    try {
+      const res = await updateAccountSettings(payload);
+      if (res?.customer) onCustomerUpdated(res.customer);
+      toast.success(
+        `${isEmail ? 'Email' : 'WhatsApp'} marketing notifications ${nextVal ? 'enabled' : 'disabled'}.`
+      );
+    } catch (err) {
+      toast.error(err?.message || 'Unable to update channel preference.');
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
   const handleDeleteAccount = async (e) => {
     e.preventDefault();
     setDeleteError('');
@@ -66,17 +107,17 @@ export default function SettingsSection({ customer, onCustomerUpdated }) {
 
   return (
     <div className="space-y-6">
-      {/* Notification Preferences */}
+      {/* Transactional Order Notifications (Separate from Marketing) */}
       <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 shadow-[0_1px_3px_rgba(17,17,17,0.03)] space-y-6">
         <div className="pb-5 border-b border-[var(--line)]">
           <span className="text-xs uppercase tracking-[0.2em] text-[#B69A69] font-medium">
-            Communication
+            Transactional Alerts
           </span>
           <h2 className="font-serif text-2xl sm:text-3xl text-[var(--ink)] mt-0.5">
-            Notification Preferences
+            Order &amp; Delivery Updates
           </h2>
           <p className="text-xs text-[var(--mute)] mt-1">
-            Choose how Muskan Collection keeps you informed about your orders and seasonal drops.
+            Essential order confirmations, GST invoices, and shipment tracking stay independent of promotional preferences.
           </p>
         </div>
 
@@ -91,11 +132,6 @@ export default function SettingsSection({ customer, onCustomerUpdated }) {
               key: 'notifySmsOrders',
               title: 'Order Updates via SMS / WhatsApp',
               desc: 'Real-time shipment alerts, out-for-delivery PINs, and courier notifications.',
-            },
-            {
-              key: 'notifyOffers',
-              title: 'Festive Curations & Private Offers',
-              desc: 'Early invitations to festive collections, bridal previews, and seasonal sales.',
             },
           ].map((item) => (
             <div
@@ -131,6 +167,208 @@ export default function SettingsSection({ customer, onCustomerUpdated }) {
         </div>
       </div>
 
+      {/* Customer Marketing Notification Preferences */}
+      <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 shadow-[0_1px_3px_rgba(17,17,17,0.03)] space-y-6">
+        <div className="pb-5 border-b border-[var(--line)]">
+          <span className="text-xs uppercase tracking-[0.2em] text-[#B69A69] font-medium">
+            Marketing Consent
+          </span>
+          <h2 className="font-serif text-2xl sm:text-3xl text-[var(--ink)] mt-0.5">
+            Notification Preferences
+          </h2>
+          <p className="text-xs text-[var(--mute)] mt-1">
+            Control Email and WhatsApp notifications for New Products, New Offers, and Sale Announcements.
+          </p>
+        </div>
+
+        {/* Email Channel */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink)]">
+              <Mail className="w-4 h-4 text-[#C2185B]" />
+              <span>Email Notifications</span>
+              {customer?.emailUnsubscribedAt && (
+                <span className="ml-2 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-medium">
+                  Unsubscribed
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-label="Enable all Email notifications"
+              aria-checked={emailMasterEnabled}
+              disabled={savingKey === 'master_EMAIL'}
+              onClick={() => handleChannelMasterToggle('EMAIL')}
+              className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${
+                emailMasterEnabled ? 'bg-[var(--btn)]' : 'bg-neutral-300 dark:bg-neutral-700'
+              }`}
+            >
+              <span
+                className={`block w-4 h-4 rounded-full bg-white transition-transform ${
+                  emailMasterEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+          <div className="divide-y divide-[var(--line)] pl-1">
+            {[
+              {
+                key: 'notifyEmailNewProduct',
+                title: 'New Product Notifications',
+                desc: 'Get notified via email when new handcrafted lehengas, sarees, or sets launch.',
+              },
+              {
+                key: 'notifyEmailNewOffer',
+                title: 'New Offer Notifications',
+                desc: 'Receive private coupon codes and special festive discounts by email.',
+              },
+              {
+                key: 'notifyEmailPromo',
+                title: 'Sale Announcements & Promotions',
+                desc: 'Seasonal sales, bridal exhibitions, and curated announcements.',
+              },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-4"
+              >
+                <div>
+                  <p className="text-sm font-medium text-[var(--ink)]">{item.title}</p>
+                  <p className="text-xs text-[var(--mute)] mt-0.5">{item.desc}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs[item.key]}
+                  disabled={savingKey === item.key}
+                  onClick={() => handleToggle(item.key)}
+                  className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${
+                    prefs[item.key] ? 'bg-[var(--btn)]' : 'bg-neutral-300 dark:bg-neutral-700'
+                  }`}
+                >
+                  <span
+                    className={`block w-4 h-4 rounded-full bg-white transition-transform ${
+                      prefs[item.key] ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* WhatsApp Channel */}
+        <div className="pt-4 border-t border-[var(--line)] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink)]">
+              <MessageCircle className="w-4 h-4 text-emerald-600" />
+              <span>WhatsApp Notifications</span>
+              {customer?.whatsappOptOutAt && (
+                <span className="ml-2 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-medium">
+                  Opted Out
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={prefs.whatsappNumber}
+                onChange={(e) =>
+                  setPrefs((prev) => ({ ...prev, whatsappNumber: e.target.value }))
+                }
+                placeholder="WhatsApp number (10 digits)"
+                className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] border border-[#000000] rounded-lg px-3 py-1.5 text-xs w-44"
+              />
+              <button
+                type="button"
+                disabled={savingKey === 'whatsappNumber'}
+                onClick={async () => {
+                  setSavingKey('whatsappNumber');
+                  try {
+                    const res = await updateAccountSettings({ whatsappNumber: prefs.whatsappNumber });
+                    if (res?.customer) onCustomerUpdated(res.customer);
+                    toast.success('WhatsApp number updated.');
+                  } catch (err) {
+                    toast.error(err?.message || 'Invalid WhatsApp number.');
+                  } finally {
+                    setSavingKey(null);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--btn)] text-white text-xs font-semibold"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Save</span>
+              </button>
+              <button
+                type="button"
+                role="switch"
+                aria-label="Enable all WhatsApp notifications"
+                aria-checked={whatsappMasterEnabled}
+                disabled={savingKey === 'master_WHATSAPP'}
+                onClick={() => handleChannelMasterToggle('WHATSAPP')}
+                className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${
+                  whatsappMasterEnabled ? 'bg-[var(--btn)]' : 'bg-neutral-300 dark:bg-neutral-700'
+                }`}
+              >
+                <span
+                  className={`block w-4 h-4 rounded-full bg-white transition-transform ${
+                    whatsappMasterEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          <div className="divide-y divide-[var(--line)] pl-1">
+            {[
+              {
+                key: 'notifyWhatsappNewProduct',
+                title: 'New Product Notifications',
+                desc: 'Receive curated WhatsApp updates when new designer pieces arrive.',
+              },
+              {
+                key: 'notifyWhatsappNewOffer',
+                title: 'New Offer Notifications',
+                desc: 'Get exclusive WhatsApp-only coupon codes and offer links.',
+              },
+              {
+                key: 'notifyWhatsappPromo',
+                title: 'Sale Announcements & Promotions',
+                desc: 'Festive collection previews & seasonal sale alerts (reply STOP anytime).',
+              },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-4"
+              >
+                <div>
+                  <p className="text-sm font-medium text-[var(--ink)]">{item.title}</p>
+                  <p className="text-xs text-[var(--mute)] mt-0.5">{item.desc}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs[item.key]}
+                  disabled={savingKey === item.key}
+                  onClick={() => handleToggle(item.key)}
+                  className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${
+                    prefs[item.key] ? 'bg-[var(--btn)]' : 'bg-neutral-300 dark:bg-neutral-700'
+                  }`}
+                >
+                  <span
+                    className={`block w-4 h-4 rounded-full bg-white transition-transform ${
+                      prefs[item.key] ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* Delete Account Card */}
       <div className="rounded-xl border border-rose-200/80 bg-[var(--surface)] p-6 sm:p-8 shadow-[0_1px_3px_rgba(17,17,17,0.03)]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -142,7 +380,7 @@ export default function SettingsSection({ customer, onCustomerUpdated }) {
               <h3 className="font-serif text-xl text-[var(--ink)]">Delete Account</h3>
               <p className="text-xs text-[var(--mute)] mt-1 max-w-xl leading-relaxed">
                 Permanently remove your profile, saved delivery addresses, wishlist items, and COD
-                refund bank details. Existing tax invoices remain archived as required by law.
+                refund bank details. Existing invoices remain archived as required by law.
               </p>
             </div>
           </div>
@@ -203,7 +441,7 @@ export default function SettingsSection({ customer, onCustomerUpdated }) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                 />
               </div>
 
@@ -216,7 +454,7 @@ export default function SettingsSection({ customer, onCustomerUpdated }) {
                   value={confirmationText}
                   onChange={(e) => setConfirmationText(e.target.value)}
                   placeholder="DELETE"
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                 />
               </div>
 

@@ -99,6 +99,11 @@ export const createAdminBanner = async (req, res, next) => {
       },
     });
 
+    if (banner?.isActive) {
+      const { triggerBannerPublishedNotification } = await import('../services/notification.service.js');
+      await triggerBannerPublishedNotification(banner).catch(() => {});
+    }
+
     return sendSuccess(res, {
       message: 'Banner created successfully.',
       statusCode: 201,
@@ -145,10 +150,17 @@ export const updateAdminBanner = async (req, res, next) => {
     if (isActive !== undefined) updateData.isActive = Boolean(isActive);
     if (type !== undefined) updateData.type = type;
 
+    const previous = await prisma.banner.findUnique({ where: { id }, select: { isActive: true } });
+
     const updated = await prisma.banner.update({
       where: { id },
       data: updateData,
     });
+
+    if (!previous?.isActive && updated?.isActive) {
+      const { triggerBannerPublishedNotification } = await import('../services/notification.service.js');
+      await triggerBannerPublishedNotification(updated).catch(() => {});
+    }
 
     return sendSuccess(res, {
       message: 'Banner updated successfully.',

@@ -10,7 +10,7 @@ import {
   updateSubcategory,
   deleteSubcategory,
 } from '../controllers/category.controller.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireAdmin, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import {
   createCategorySchema,
@@ -28,16 +28,18 @@ router.get('/:slug', getCategoryBySlug);
 export const subcategoryRouter = Router();
 subcategoryRouter.get('/', getSubcategories);
 
-// Admin Category routes: /api/admin/categories
+// Admin Category routes: /api/admin/categories (mounted behind /api/admin but enforce admin here too)
 export const adminCategoryRouter = Router();
-adminCategoryRouter.post('/', requireAuth, validate(createCategorySchema), createCategory);
-adminCategoryRouter.put('/:id', requireAuth, validate(updateCategorySchema), updateCategory);
-adminCategoryRouter.delete('/:id', requireAuth, requireRole('SUPER_ADMIN'), deleteCategory);
+adminCategoryRouter.use(requireAuth, requireAdmin);
+adminCategoryRouter.post('/', validate(createCategorySchema), createCategory);
+adminCategoryRouter.put('/:id', validate(updateCategorySchema), updateCategory);
+adminCategoryRouter.delete('/:id', requireRole('SUPER_ADMIN'), deleteCategory);
 
 // Admin Subcategory routes: /api/admin/subcategories
 export const adminSubcategoryRouter = Router();
-adminSubcategoryRouter.post('/', requireAuth, validate(createSubcategorySchema), createSubcategory);
-adminSubcategoryRouter.put('/:id', requireAuth, validate(updateSubcategorySchema), updateSubcategory);
-adminSubcategoryRouter.delete('/:id', requireAuth, requireRole('SUPER_ADMIN'), deleteSubcategory);
+adminSubcategoryRouter.use(requireAuth, requireAdmin);
+adminSubcategoryRouter.post('/', validate(createSubcategorySchema), createSubcategory);
+adminSubcategoryRouter.put('/:id', validate(updateSubcategorySchema), updateSubcategory);
+adminSubcategoryRouter.delete('/:id', requireRole('SUPER_ADMIN'), deleteSubcategory);
 
 export default router;

@@ -195,12 +195,12 @@ export default function ProductListingView({
               }
             >
               {products.map((product) => (
-                <ProductCard key={product.id} product={product} />
+                <ProductCard key={product.listingKey || product.id} product={product} />
               ))}
             </div>
           ) : (
             /* Empty State */
-            <div className="py-20 text-center bg-[#f1ece4]/40 border border-[#ddd5c9] p-8">
+            <div className="py-20 text-center bg-[#FFFFFF] border border-[#ddd5c9] p-8">
               <Frown className="w-10 h-10 text-[#b08d4f] stroke-[1.3] mx-auto mb-3" />
               <h3 className="font-serif text-2xl font-normal text-[var(--text-primary)] mb-2">
                 No matching designs found

@@ -6,9 +6,22 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 export default function SplashScreen() {
   const [show, setShow] = useState(true);
+  const [dismissing, setDismissing] = useState(false);
 
   useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem('mc_splash_seen') === '1') {
+        setDismissing(true);
+        setShow(false);
+        return;
+      }
+    } catch {}
+
     const timer = setTimeout(() => {
+      try {
+        window.sessionStorage.setItem('mc_splash_seen', '1');
+      } catch {}
+      setDismissing(true);
       setShow(false);
     }, 2200);
 
@@ -16,6 +29,10 @@ export default function SplashScreen() {
   }, []);
 
   const handleDismiss = () => {
+    try {
+      window.sessionStorage.setItem('mc_splash_seen', '1');
+    } catch {}
+    setDismissing(true);
     setShow(false);
   };
 
@@ -25,9 +42,11 @@ export default function SplashScreen() {
         <motion.div
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.65, ease: 'easeInOut' }}
+          transition={{ duration: 0.45, ease: 'easeInOut' }}
           onClick={handleDismiss}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#030303] px-6 cursor-pointer select-none"
+          className={`fixed inset-0 z-50 flex items-center justify-center bg-[#030303] px-6 select-none ${
+            dismissing ? 'pointer-events-none' : 'cursor-pointer'
+          }`}
           aria-label="Muskan Collection Welcome Splash Screen"
         >
           <div className="w-full max-w-md flex flex-col items-center text-center">

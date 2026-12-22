@@ -15,10 +15,10 @@ async function getLayoutData() {
 
   try {
     const [settingsRes, categoriesRes, festivalsRes, occasionsRes] = await Promise.allSettled([
-      fetch(`${apiUrl}/settings`, { next: { revalidate: 60 } }),
-      fetch(`${apiUrl}/categories`, { next: { revalidate: 60 } }),
-      fetch(`${apiUrl}/festivals`, { next: { revalidate: 60 } }),
-      fetch(`${apiUrl}/occasions`, { next: { revalidate: 60 } }),
+      fetch(`${apiUrl}/settings`, { cache: 'no-store' }),
+      fetch(`${apiUrl}/categories`, { cache: 'no-store' }),
+      fetch(`${apiUrl}/festivals`, { cache: 'no-store' }),
+      fetch(`${apiUrl}/occasions`, { cache: 'no-store' }),
     ]);
 
     const settingsData = settingsRes.status === 'fulfilled' && settingsRes.value.ok

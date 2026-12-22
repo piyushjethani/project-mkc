@@ -1,5 +1,20 @@
 import { z } from 'zod';
 
+const ALLOWED_PAYMENT_METHODS = [
+  'ONLINE',
+  'RAZORPAY',
+  'UPI',
+  'CARD',
+  'CREDIT_CARD',
+  'DEBIT_CARD',
+  'NETBANKING',
+  'WALLET',
+  'EMI',
+  'PAYLATER',
+];
+const DISALLOWED_PAYMENT_MESSAGE =
+  'Cash on Delivery (COD) is not available. Only online payments via Razorpay (UPI, Cards, Netbanking, Wallets, EMI, Pay Later) are accepted.';
+
 export const createOrderSchema = {
   body: z.object({
     customerName: z.string().min(2, 'Full Name is required').trim(),
@@ -11,7 +26,25 @@ export const createOrderSchema = {
     pincode: z.string().regex(/^\d{6}$/, 'PIN code must be exactly 6 digits').trim(),
     notes: z.string().max(500).nullable().optional(),
     couponCode: z.string().nullable().optional(),
-    paymentMethod: z.enum(['ONLINE', 'COD']).optional().default('ONLINE'),
+    selectedCourierId: z.string().nullable().optional(),
+    paymentMethod: z
+      .string()
+      .trim()
+      .transform((val) => val.toUpperCase())
+      .refine((val) => ALLOWED_PAYMENT_METHODS.includes(val), {
+        message: DISALLOWED_PAYMENT_MESSAGE,
+      })
+      .optional()
+      .default('ONLINE'),
+    paymentOption: z
+      .string()
+      .trim()
+      .transform((val) => val.toLowerCase())
+      .refine((val) => val !== 'cod' && val !== 'cash_on_delivery', {
+        message: DISALLOWED_PAYMENT_MESSAGE,
+      })
+      .nullable()
+      .optional(),
     items: z.array(
       z.object({
         variantId: z.string().min(1, 'Variant ID is required'),

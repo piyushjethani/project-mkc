@@ -1,5 +1,22 @@
 import prisma from '../config/prisma.js';
 import { sendSuccess } from '../utils/response.js';
+import { computeSalesAnalytics } from '../services/salesAnalytics.service.js';
+
+/**
+ * GET /api/admin/dashboard/sales-analytics
+ * Dynamic Daily / Monthly / Yearly sales overview, time series, category growth & top products.
+ */
+export const getSalesAnalytics = async (req, res, next) => {
+  try {
+    const analytics = await computeSalesAnalytics(req.query);
+    return sendSuccess(res, {
+      message: 'Sales analytics retrieved successfully.',
+      data: analytics,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 /**
  * GET /api/admin/dashboard/stats

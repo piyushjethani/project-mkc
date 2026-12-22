@@ -1,8 +1,23 @@
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 
-const getRazorpayKeyId = () => process.env.RAZORPAY_KEY_ID || 'rzp_test_SdJwqPowTwbC86';
-const getRazorpaySecret = () => process.env.RAZORPAY_SECRET || 'U33635n0Cl4yeqONaAXMyEQc';
+export const getRazorpayKeyId = () => {
+  const key = (process.env.RAZORPAY_KEY_ID || '').trim();
+  if (key) return key;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('RAZORPAY_KEY_ID is not configured.');
+  }
+  return 'rzp_test_local_placeholder';
+};
+
+export const getRazorpaySecret = () => {
+  const secret = (process.env.RAZORPAY_SECRET || process.env.RAZORPAY_KEY_SECRET || '').trim();
+  if (secret) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('RAZORPAY_SECRET is not configured.');
+  }
+  return 'local_dev_placeholder_razorpay_secret_2026';
+};
 
 let rzpInstance = null;
 
@@ -76,5 +91,39 @@ export const verifyRazorpaySignature = ({
     );
   } catch {
     return generatedSignature === razorpaySignature;
+  }
+};
+
+/**
+ * Verify Razorpay Webhook X-Razorpay-Signature against exact raw request body
+ * @param {Object} params
+ * @param {Buffer|string} params.rawBody
+ * @param {string} params.signature
+ * @returns {boolean}
+ */
+export const verifyRazorpayWebhookSignature = ({ rawBody, signature }) => {
+  if (!rawBody || !signature) {
+    return false;
+  }
+
+  const configured = String(process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
+  if (!configured) {
+    if (process.env.NODE_ENV === 'production') return false;
+    // Dev fallback only.
+  }
+  const webhookSecret = configured || getRazorpaySecret();
+
+  const expectedSignature = crypto
+    .createHmac('sha256', webhookSecret)
+    .update(rawBody)
+    .digest('hex');
+
+  try {
+    const a = Buffer.from(expectedSignature, 'utf-8');
+    const b = Buffer.from(String(signature).trim(), 'utf-8');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
   }
 };

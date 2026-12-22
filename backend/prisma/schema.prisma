@@ -12,6 +12,11 @@ enum AdminRole {
   STAFF
 }
 
+enum UserRole {
+  user
+  admin
+}
+
 enum ProductStatus {
   DRAFT
   PUBLISHED
@@ -71,10 +76,28 @@ model Admin {
   @@index([role])
 }
 
+model User {
+  id           Int      @id @default(autoincrement())
+  supabaseUid  String   @unique @map("supabase_uid")
+  email        String   @unique
+  fullName     String   @map("full_name")
+  phone         String?
+  phoneVerified Boolean  @default(false) @map("phone_verified")
+  avatarUrl     String?  @map("avatar_url") @db.VarChar(1000)
+  authProvider String   @default("email") @map("auth_provider") @db.VarChar(40)
+  role         UserRole @default(user)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([role], map: "users_role_idx")
+  @@map("users")
+}
+
 model Customer {
   id                String            @id @default(cuid())
   name              String?
-  phone             String            @unique
+  phone             String?           @unique
+  phoneVerified     Boolean           @default(false) @map("phone_verified")
   email             String?
   gender            String?
   profilePhoto      String?           @db.Text
@@ -84,18 +107,34 @@ model Customer {
   city              String?
   state             String?
   pincode           String?
-  notifyEmailOrders Boolean           @default(true)
-  notifySmsOrders   Boolean           @default(true)
-  notifyOffers      Boolean           @default(false)
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-  orders            Order[]
-  cart              Cart?
-  wishlist          Wishlist?
-  couponUsages      CouponUsage[]
-  addresses         CustomerAddress[]
-  cancellations     Cancellation[]
-  refundAccount     RefundAccount?
+  notifyEmailOrders         Boolean                      @default(true)
+  notifySmsOrders           Boolean                      @default(true)
+  notifyOffers              Boolean                      @default(false)
+  whatsappNumber            String?                      @map("whatsapp_number")
+  notifyEmailNewProduct     Boolean                      @default(false) @map("notify_email_new_product")
+  notifyEmailNewOffer       Boolean                      @default(false) @map("notify_email_new_offer")
+  notifyEmailPromo          Boolean                      @default(false) @map("notify_email_promo")
+  notifyWhatsappNewProduct  Boolean                      @default(false) @map("notify_whatsapp_new_product")
+  notifyWhatsappNewOffer    Boolean                      @default(false) @map("notify_whatsapp_new_offer")
+  notifyWhatsappPromo       Boolean                      @default(false) @map("notify_whatsapp_promo")
+  emailUnsubscribedAt       DateTime?                    @map("email_unsubscribed_at")
+  whatsappOptOutAt          DateTime?                    @map("whatsapp_opt_out_at")
+  emailConsentAt            DateTime?                    @map("email_consent_at")
+  whatsappConsentAt         DateTime?                    @map("whatsapp_consent_at")
+  consentSource             String?                      @map("consent_source") @db.VarChar(60)
+  unsubscribeToken          String?                      @unique @map("unsubscribe_token")
+  createdAt                 DateTime                     @default(now())
+  updatedAt                 DateTime                     @updatedAt
+  orders                    Order[]
+  cart                      Cart?
+  wishlist                  Wishlist?
+  couponUsages              CouponUsage[]
+  addresses                 CustomerAddress[]
+  cancellations             Cancellation[]
+  refundAccount             RefundAccount?
+  notifications             UserNotification[]
+  marketingRecipients       MarketingCampaignRecipient[]
+  marketingLogs             NotificationDeliveryLog[]
 
   @@index([phone])
   @@index([email])
@@ -164,7 +203,7 @@ model Category {
   name          String
   slug          String        @unique
   description   String?       @db.Text
-  image         String?
+  image         String?       @db.Text
   hsnCode       String        @default("6204") @map("hsn_code")
   gstRate       Decimal       @default(5.00) @db.Decimal(5, 2) @map("gst_rate")
   displayOrder  Int           @default(0)
@@ -185,7 +224,7 @@ model Subcategory {
   name         String
   slug         String    @unique
   description  String?   @db.Text
-  image        String?
+  image        String?   @db.Text
   displayOrder Int       @default(0)
   isActive     Boolean   @default(true)
   createdAt    DateTime  @default(now())
@@ -199,12 +238,13 @@ model Subcategory {
 }
 
 model Color {
-  id            String           @id @default(cuid())
+  id            String                @id @default(cuid())
   name          String
   hex           String
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
   variants      ProductVariant[]
+  colorVariants ProductColorVariant[]
   productImages ProductImage[]
 
   @@index([name])
@@ -235,10 +275,19 @@ model Product {
   embroidery       String?
   careInstructions String?       @db.Text
   basePrice        Decimal       @db.Decimal(10, 2)
-  discountType     DiscountType  @default(NONE)
-  discountValue    Decimal       @default(0) @db.Decimal(10, 2)
-  hsnCode          String        @default("6204") @map("hsn_code")
-  gstRate          Decimal       @default(5.00) @db.Decimal(5, 2) @map("gst_rate")
+  discountType         DiscountType  @default(NONE)
+  discountValue        Decimal       @default(0) @db.Decimal(10, 2)
+  showDiscountOnScreen Boolean       @default(true) @map("show_discount_on_screen")
+  offerCouponCode      String?       @map("offer_coupon_code") @db.VarChar(100)
+  offerStripText       String?       @map("offer_strip_text") @db.VarChar(255)
+  hsnCode              String        @default("6204") @map("hsn_code")
+  gstRate             Decimal       @default(5.00) @db.Decimal(5, 2) @map("gst_rate")
+  applyDeliveryCharge Boolean       @default(true) @map("apply_delivery_charge")
+  freeDelivery        Boolean       @default(false) @map("free_delivery")
+  weightGrams         Int           @default(800) @map("weight_grams")
+  lengthCm         Decimal       @default(35.00) @db.Decimal(6, 2) @map("length_cm")
+  breadthCm        Decimal       @default(25.00) @db.Decimal(6, 2) @map("breadth_cm")
+  heightCm         Decimal       @default(5.00) @db.Decimal(6, 2) @map("height_cm")
   tags             Json?
   status           ProductStatus @default(PUBLISHED)
   isNewArrival     Boolean       @default(false)
@@ -257,6 +306,7 @@ model Product {
   subcategory   Subcategory?      @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
   images        ProductImage[]
   videos        ProductVideo[]
+  colorVariants ProductColorVariant[]
   variants      ProductVariant[]
   festivals     ProductFestival[]
   occasions     ProductOccasion[]
@@ -265,7 +315,9 @@ model Product {
   wishlistItems WishlistItem[]
   reviews       Review[]
   enquiries     Enquiry[]
-  linkedVideos  Video[]
+  linkedVideos           Video[]
+  homepageItems          HomepageSectionProduct[]
+  lowStockNotifications  AdminLowStockNotification[]
 
   @@index([slug])
   @@index([sku])
@@ -316,21 +368,44 @@ model ProductVideo {
   @@index([productId])
 }
 
-model ProductVariant {
-  id            String   @id @default(cuid())
-  productId     String
-  colorId       String
-  sizeId        String
-  sku           String   @unique
-  stock         Int      @default(0)
-  priceOverride Decimal? @db.Decimal(10, 2)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+model ProductColorVariant {
+  id               String   @id @default(cuid())
+  productId        String
+  colorId          String
+  title            String
+  slug             String   @unique
+  shortDescription String?  @db.Text
+  displayOrder     Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
-  product   Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
-  color     Color      @relation(fields: [colorId], references: [id])
-  size      Size       @relation(fields: [sizeId], references: [id])
-  cartItems CartItem[]
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  color   Color   @relation(fields: [colorId], references: [id])
+
+  @@unique([productId, colorId])
+  @@index([productId])
+  @@index([colorId])
+  @@index([slug])
+}
+
+model ProductVariant {
+  id                       String    @id @default(cuid())
+  productId                String
+  colorId                  String
+  sizeId                   String
+  sku                      String    @unique
+  stock                    Int       @default(0)
+  priceOverride            Decimal?  @db.Decimal(10, 2)
+  lowStockAlertActive      Boolean   @default(false) @map("low_stock_alert_active")
+  lowStockAlertTriggeredAt DateTime? @map("low_stock_alert_triggered_at")
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  product               Product                     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  color                 Color                       @relation(fields: [colorId], references: [id])
+  size                  Size                        @relation(fields: [sizeId], references: [id])
+  cartItems             CartItem[]
+  lowStockNotifications AdminLowStockNotification[]
 
   @@unique([productId, colorId, sizeId])
   @@index([productId])
@@ -363,7 +438,7 @@ model Occasion {
   name         String
   slug         String            @unique
   description  String?           @db.Text
-  image        String?
+  image        String?   @db.Text
   displayOrder Int               @default(0)
   isActive     Boolean           @default(true)
   createdAt    DateTime          @default(now())
@@ -551,20 +626,36 @@ model Order {
   trackingUrl       String?     @db.VarChar(1000)
   shipmentId        String?
   awbCode           String?
-  shipmentStatus    String?
-  estimatedDelivery DateTime?
+  shipmentStatus          String?
+  pickupPincode           String?     @map("pickup_pincode")
+  actualWeightKg          Decimal?    @db.Decimal(8, 3) @map("actual_weight_kg")
+  volumetricWeightKg      Decimal?    @db.Decimal(8, 3) @map("volumetric_weight_kg")
+  chargeableWeightKg      Decimal?    @db.Decimal(8, 3) @map("chargeable_weight_kg")
+  packageDimensions       Json?       @map("package_dimensions")
+  baseShippingCharge      Decimal?    @db.Decimal(10, 2) @map("base_shipping_charge")
+  codCharge               Decimal?    @default(0) @db.Decimal(10, 2) @map("cod_charge")
+  shippingGst             Decimal?    @db.Decimal(10, 2) @map("shipping_gst")
+  otherShippingCharges    Decimal?    @default(0) @db.Decimal(10, 2) @map("other_shipping_charges")
+  estimatedShippingCharge Decimal?    @db.Decimal(10, 2) @map("estimated_shipping_charge")
+  selectedShippingService String?     @map("selected_shipping_service")
+  rateCalculatedAt         DateTime?   @map("rate_calculated_at")
+  shippingRateSnapshot     Json?       @map("shipping_rate_snapshot")
+  shippingSettingsSnapshot Json?       @map("shipping_settings_snapshot")
+  estimatedDelivery        DateTime?
   pickedUpAt        DateTime?
   deliveredAt       DateTime?
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
-  customer      Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  coupon        Coupon?              @relation(fields: [couponId], references: [id], onDelete: SetNull)
-  items         OrderItem[]
-  statusHistory OrderStatusHistory[]
-  cancellation  Cancellation?
-  invoice       Invoice?
-  creditNotes   CreditNote[]
+  customer               Customer?               @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  coupon                 Coupon?                 @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  items                  OrderItem[]
+  statusHistory          OrderStatusHistory[]
+  cancellation           Cancellation?
+  invoice                Invoice?
+  creditNotes            CreditNote[]
+  shipment               Shipment?
+  shipmentTrackingEvents ShipmentTrackingEvent[]
 
   @@index([orderNumber])
   @@index([customerPhone])
@@ -600,21 +691,111 @@ model OrderItem {
 }
 
 model OrderStatusHistory {
-  id        String      @id @default(cuid())
-  orderId   String
-  status    OrderStatus
-  notes     String?     @db.Text
-  location  String?
-  eventCode String?
-  adminId   String?
-  createdAt DateTime    @default(now())
+  id             String      @id @default(cuid())
+  orderId        String
+  status         OrderStatus
+  notes          String?     @db.Text
+  location       String?
+  eventCode      String?
+  source         String      @default("SYSTEM")
+  eventTimestamp DateTime    @default(now())
+  adminId        String?
+  createdAt      DateTime    @default(now())
 
   order Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
   admin Admin? @relation(fields: [adminId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
+  @@index([orderId, eventTimestamp])
   @@index([adminId])
   @@index([createdAt])
+}
+
+model Shipment {
+  id                   String    @id @default(cuid())
+  orderId              String    @unique @map("order_id")
+  nimbuspostOrderId    String?   @map("nimbuspost_order_id")
+  nimbuspostShipmentId String?   @map("nimbuspost_shipment_id")
+  awbNumber            String?   @unique @map("awb_number")
+  courierId            String?   @map("courier_id")
+  courierName          String?   @map("courier_name")
+  trackingUrl          String?   @map("tracking_url") @db.VarChar(1000)
+  shipmentStatus       String    @default("PENDING") @map("shipment_status")
+  pickupStatus         String    @default("NOT_SCHEDULED") @map("pickup_status")
+  pickupScheduledAt    DateTime? @map("pickup_scheduled_at")
+  labelUrl             String?   @map("label_url") @db.VarChar(1000)
+  manifestUrl          String?   @map("manifest_url") @db.VarChar(1000)
+  ndrStatus            String?   @map("ndr_status")
+  ndrReason            String?   @map("ndr_reason") @db.Text
+  ndrAttempts          Int       @default(0) @map("ndr_attempts")
+  isRto                Boolean   @default(false) @map("is_rto")
+  packageWeightGrams   Int       @default(800) @map("package_weight_grams")
+  packageLengthCm      Decimal   @default(35.00) @db.Decimal(6, 2) @map("package_length_cm")
+  packageBreadthCm     Decimal   @default(28.00) @db.Decimal(6, 2) @map("package_breadth_cm")
+  packageHeightCm      Decimal   @default(6.00) @db.Decimal(6, 2) @map("package_height_cm")
+  errorMessage         String?   @map("error_message") @db.Text
+  rawPayload           Json?     @map("raw_payload")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  order          Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  trackingEvents ShipmentTrackingEvent[]
+
+  @@index([orderId])
+  @@index([nimbuspostShipmentId])
+  @@index([awbNumber])
+  @@index([shipmentStatus])
+  @@index([pickupStatus])
+  @@index([ndrStatus])
+  @@index([createdAt])
+  @@map("shipments")
+}
+
+model ShippingRateLog {
+  id                 String   @id @default(cuid())
+  source             String   @default("CHECKOUT")
+  pickupPincode      String   @map("pickup_pincode")
+  deliveryPincode    String   @map("delivery_pincode")
+  paymentMode        String   @default("PREPAID") @map("payment_mode")
+  actualWeightKg     Decimal  @db.Decimal(8, 3) @map("actual_weight_kg")
+  volumetricWeightKg Decimal  @db.Decimal(8, 3) @map("volumetric_weight_kg")
+  chargeableWeightKg Decimal  @db.Decimal(8, 3) @map("chargeable_weight_kg")
+  packageDimensions  Json?    @map("package_dimensions")
+  selectedCourier    String?  @map("selected_courier")
+  estimatedTotal     Decimal? @db.Decimal(10, 2) @map("estimated_total")
+  apiStatus          String   @default("SUCCESS") @map("api_status")
+  errorMessage       String?  @db.Text @map("error_message")
+  durationMs         Int?     @map("duration_ms")
+  requestPayload     Json?    @map("request_payload")
+  responseSummary    Json?    @map("response_summary")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  @@index([deliveryPincode])
+  @@index([source])
+  @@index([createdAt])
+  @@map("shipping_rate_logs")
+}
+
+model ShipmentTrackingEvent {
+  id             String   @id @default(cuid())
+  orderId        String   @map("order_id")
+  shipmentId     String?  @map("shipment_id")
+  awbNumber      String?  @map("awb_number")
+  status         String
+  courierRemarks String?  @map("courier_remarks") @db.Text
+  location       String?
+  eventDate      DateTime @default(now()) @map("event_date")
+  source         String   @default("NIMBUSPOST")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  shipment Shipment? @relation(fields: [shipmentId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([shipmentId])
+  @@index([awbNumber])
+  @@index([eventDate])
+  @@map("shipment_tracking_events")
 }
 
 model Enquiry {
@@ -687,11 +868,17 @@ model ShopSettings {
   id                      String   @id @default("default")
   shopName                String   @default("Muskan Collection")
   founderName             String   @default("Piyush Jethani")
+  coFounderName           String   @default("")
+  showCoFounder           Boolean  @default(false)
   tagline                 String   @default("Elegance in Every Thread")
   sinceYear               String   @default("2015")
   phone                   String   @default("+91 98765 43210")
   alternatePhone          String?
   whatsappNumber          String   @default("+91 98765 43210")
+  appointmentStripEnabled Boolean  @default(true) @map("appointment_strip_enabled")
+  appointmentStripTitle   String   @default("Book a Store Appointment") @db.VarChar(120) @map("appointment_strip_title")
+  appointmentStripPhone   String?  @db.VarChar(40) @map("appointment_strip_phone")
+  appointmentStripHours   String   @default("Monday to Saturday, 10:00 AM–7:00 PM.") @db.VarChar(160) @map("appointment_strip_hours")
   email                   String   @default("contact@muskancollection.com")
   address                 String   @default("Shop No. 12-14, Heritage Couture Plaza, Fashion Street") @db.VarChar(500)
   city                    String   @default("Mumbai")
@@ -702,7 +889,10 @@ model ShopSettings {
   announcementText        String   @default("Free Shipping on Orders Above ₹25,000 | Festival Collection Now Live!")
   announcementActive      Boolean  @default(true)
   trustStrip              Json?
+  defaultDeliveryCharge   Decimal  @default(80) @db.Decimal(10, 2) @map("default_delivery_charge")
+  freeShippingEnabled     Boolean  @default(true) @map("free_shipping_enabled")
   freeShippingThreshold   Decimal  @default(25000) @db.Decimal(10, 2)
+  shippingChargeMode      String   @default("PER_UNIT") @db.VarChar(20) @map("shipping_charge_mode")
   standardShippingCharge  Decimal  @default(250) @db.Decimal(10, 2)
   instagramUrl            String?
   facebookUrl             String?
@@ -756,7 +946,7 @@ model CelebrityLook {
 model StoreSetting {
   id            String   @id @default("default")
   businessName  String   @default("MUSKAN COLLECTION") @map("business_name")
-  address       String   @default("Shop No. 13 & 26, D Plaza, Azad Chowk") @db.VarChar(500)
+  address       String   @default("2nd Floor, Azad Chowk") @db.VarChar(500)
   city          String   @default("Bhilwara")
   pincode       String   @default("311001")
   gstin         String   @default("08AFIPJ8349C1ZC")
@@ -872,5 +1062,661 @@ model UpcomingVideo {
   @@index([displayOrder])
   @@index([isActive])
 }
+
+enum BlogMediaOption {
+  image
+  video
+  both
+}
+
+enum BlogMediaType {
+  image
+  video
+}
+
+enum BlogStatus {
+  draft
+  published
+  scheduled
+}
+
+model BlogCategory {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(191)
+  slug        String   @unique @db.VarChar(191)
+  description String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  blogs       Blog[]
+
+  @@map("blog_categories")
+}
+
+model Blog {
+  id                    Int             @id @default(autoincrement())
+  title                 String          @db.VarChar(255)
+  slug                  String          @unique @db.VarChar(191)
+  shortDescription      String          @map("short_description") @db.Text
+  content               String          @db.LongText
+  authorName            String          @default("Muskan Collection Editorial") @map("author_name") @db.VarChar(191)
+  categoryId            Int             @map("category_id")
+  mediaType             BlogMediaOption @default(image) @map("media_type")
+  heroBannerUrl         String?         @map("hero_banner_url") @db.Text
+  heroBannerPublicId    String?         @map("hero_banner_public_id") @db.VarChar(255)
+  featuredMediaUrl      String?         @map("featured_media_url") @db.Text
+  featuredMediaPublicId String?         @map("featured_media_public_id") @db.VarChar(255)
+  metaTitle             String?         @map("meta_title") @db.VarChar(255)
+  metaDescription       String?         @map("meta_description") @db.Text
+  isFeatured            Boolean         @default(false) @map("is_featured")
+  status                BlogStatus      @default(draft)
+  publishedAt           DateTime?       @map("published_at")
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+
+  category BlogCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  media    BlogMedia[]
+  tags     BlogPostTag[]
+
+  @@index([categoryId])
+  @@index([status, publishedAt])
+  @@index([isFeatured])
+  @@map("blogs")
+}
+
+model BlogMedia {
+  id                 Int           @id @default(autoincrement())
+  blogId             Int           @map("blog_id")
+  mediaType          BlogMediaType @map("media_type")
+  cloudinaryUrl      String        @map("cloudinary_url") @db.Text
+  cloudinaryPublicId String        @map("cloudinary_public_id") @db.VarChar(255)
+  thumbnailUrl       String?       @map("thumbnail_url") @db.Text
+  altText            String?       @map("alt_text") @db.VarChar(255)
+  caption            String?       @db.Text
+  displayOrder       Int           @default(0) @map("display_order")
+  createdAt          DateTime      @default(now()) @map("created_at")
+
+  blog Blog @relation(fields: [blogId], references: [id], onDelete: Cascade)
+
+  @@index([blogId, displayOrder])
+  @@map("blog_media")
+}
+
+model BlogTag {
+  id    Int           @id @default(autoincrement())
+  name  String        @db.VarChar(120)
+  slug  String        @unique @db.VarChar(120)
+  blogs BlogPostTag[]
+
+  @@map("blog_tags")
+}
+
+model BlogPostTag {
+  blogId Int @map("blog_id")
+  tagId  Int @map("tag_id")
+
+  blog Blog    @relation(fields: [blogId], references: [id], onDelete: Cascade)
+  tag  BlogTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([blogId, tagId])
+  @@index([tagId])
+  @@map("blog_post_tags")
+}
+
+enum AboutStatus {
+  draft
+  published
+}
+
+enum AboutMediaType {
+  image
+  video
+}
+
+model AboutPageSetting {
+  id              Int      @id @default(autoincrement())
+  metaTitle       String?  @map("meta_title") @db.VarChar(255)
+  metaDescription String?  @map("meta_description") @db.Text
+  ogImageUrl      String?  @map("og_image_url") @db.Text
+  canonicalUrl    String?  @map("canonical_url") @db.VarChar(500)
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("about_page_settings")
+}
+
+model AboutSection {
+  id                  Int         @id @default(autoincrement())
+  sectionName         String      @map("section_name") @db.VarChar(191)
+  sectionType         String      @map("section_type") @db.VarChar(80)
+  title               String      @db.VarChar(255)
+  subtitle            String?     @db.VarChar(255)
+  shortDescription    String?     @map("short_description") @db.Text
+  detailedDescription String?     @map("detailed_description") @db.LongText
+  content             Json?
+  layoutType          String      @default("text_only") @map("layout_type") @db.VarChar(60)
+  backgroundColor     String      @default("default") @map("background_color") @db.VarChar(60)
+  textAlignment       String      @default("center") @map("text_alignment") @db.VarChar(20)
+  displayOrder        Int         @default(0) @map("display_order")
+  isActive            Boolean     @default(true) @map("is_active")
+  status              AboutStatus @default(published)
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+
+  mediaItems  AboutSectionMedia[]
+  pillars     AboutPillar[]
+  milestones  AboutJourneyMilestone[]
+  brandValues AboutBrandValue[]
+
+  @@index([displayOrder])
+  @@index([status, isActive])
+  @@map("about_sections")
+}
+
+model AboutSectionMedia {
+  id                 Int            @id @default(autoincrement())
+  sectionId          Int?           @map("section_id")
+  category           String         @default("gallery") @db.VarChar(80)
+  mediaType          AboutMediaType @default(image) @map("media_type")
+  mediaUrl           String         @map("media_url") @db.Text
+  cloudinaryPublicId String?        @map("cloudinary_public_id") @db.VarChar(255)
+  thumbnailUrl       String?        @map("thumbnail_url") @db.Text
+  title              String?        @db.VarChar(255)
+  caption            String?        @db.Text
+  altText            String?        @map("alt_text") @db.VarChar(255)
+  isFeatured         Boolean        @default(false) @map("is_featured")
+  displayOrder       Int            @default(0) @map("display_order")
+  createdAt          DateTime       @default(now()) @map("created_at")
+
+  section AboutSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+
+  @@index([sectionId, displayOrder])
+  @@index([category])
+  @@index([mediaType])
+  @@map("about_section_media")
+}
+
+model AboutPillar {
+  id                  Int      @id @default(autoincrement())
+  sectionId           Int?     @map("section_id")
+  iconName            String   @default("Sparkles") @map("icon_name") @db.VarChar(80)
+  imageUrl            String?  @map("image_url") @db.Text
+  bgImageUrl          String?  @map("bg_image_url") @db.Text
+  title               String   @db.VarChar(191)
+  shortDescription    String   @map("short_description") @db.Text
+  detailedDescription String?  @map("detailed_description") @db.Text
+  displayOrder        Int      @default(0) @map("display_order")
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  section AboutSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+
+  @@index([sectionId, displayOrder])
+  @@index([isActive])
+  @@map("about_pillars")
+}
+
+model AboutJourneyMilestone {
+  id           Int      @id @default(autoincrement())
+  sectionId    Int?     @map("section_id")
+  year         String   @db.VarChar(40)
+  title        String   @db.VarChar(255)
+  subtitle     String?  @db.VarChar(255)
+  description  String   @db.Text
+  imageUrl     String?  @map("image_url") @db.Text
+  videoUrl     String?  @map("video_url") @db.Text
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  section AboutSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+
+  @@index([sectionId, displayOrder])
+  @@index([isActive])
+  @@map("about_journey_milestones")
+}
+
+model AboutBrandValue {
+  id           Int      @id @default(autoincrement())
+  sectionId    Int?     @map("section_id")
+  iconName     String   @default("ShieldCheck") @map("icon_name") @db.VarChar(80)
+  imageUrl     String?  @map("image_url") @db.Text
+  title        String   @db.VarChar(191)
+  description  String   @db.Text
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  section AboutSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+
+  @@index([sectionId, displayOrder])
+  @@index([isActive])
+  @@map("about_brand_values")
+}
+
+enum NotificationType {
+  NEW_PRODUCT
+  SALE
+  OFFER
+  FESTIVAL
+  COUPON
+  COLLECTION
+  CUSTOM
+}
+
+enum NotificationAudience {
+  ALL_USERS
+  LOGGED_IN_USERS
+  NEW_CUSTOMERS
+  SELECTED_USERS
+}
+
+enum NotificationStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+model Notification {
+  id                 String               @id @default(cuid())
+  title              String               @db.VarChar(255)
+  message            String               @db.Text
+  notificationType   NotificationType     @default(CUSTOM) @map("notification_type")
+  imageUrl           String?              @db.Text @map("image_url")
+  redirectUrl        String               @default("/collections") @db.VarChar(500) @map("redirect_url")
+  ctaLabel           String               @default("Explore") @db.VarChar(80) @map("cta_label")
+  relatedProductId   String?              @map("related_product_id")
+  relatedOfferId     String?              @map("related_offer_id")
+  relatedCouponId    String?              @map("related_coupon_id")
+  relatedFestivalId  String?              @map("related_festival_id")
+  relatedBannerId    String?              @map("related_banner_id")
+  targetAudience     NotificationAudience @default(ALL_USERS) @map("target_audience")
+  targetCustomerIds  Json?                @map("target_customer_ids")
+  triggerKey         String?              @unique @db.VarChar(191) @map("trigger_key")
+  startAt            DateTime?            @map("start_at")
+  expiresAt          DateTime?            @map("expires_at")
+  status             NotificationStatus   @default(DRAFT)
+  publishedAt        DateTime?            @map("published_at")
+  clickCount         Int                  @default(0) @map("click_count")
+  createdByAdminId   String?              @map("created_by_admin_id")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+
+  userNotifications  UserNotification[]
+
+  @@index([status, publishedAt])
+  @@index([status, startAt])
+  @@index([expiresAt])
+  @@index([notificationType])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model UserNotification {
+  id             String       @id @default(cuid())
+  notificationId String       @map("notification_id")
+  customerId     String       @map("customer_id")
+  isRead         Boolean      @default(false) @map("is_read")
+  readAt         DateTime?    @map("read_at")
+  isClicked      Boolean      @default(false) @map("is_clicked")
+  clickedAt      DateTime?    @map("clicked_at")
+  isDismissed    Boolean      @default(false) @map("is_dismissed")
+  dismissedAt    DateTime?    @map("dismissed_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  customer       Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, customerId])
+  @@index([customerId, isDismissed, isRead, createdAt])
+  @@index([notificationId, isRead])
+  @@index([createdAt])
+  @@map("user_notifications")
+}
+
+enum MarketingTriggerSource {
+  AUTO_PRODUCT
+  AUTO_OFFER
+  AUTO_SALE
+  MANUAL
+}
+
+enum MarketingNotificationType {
+  NEW_COLLECTION
+  NEW_PRODUCT
+  SPECIAL_OFFER
+  FESTIVAL_GREETINGS
+  SEASONAL_SALE
+  CUSTOM_ANNOUNCEMENT
+}
+
+enum MarketingChannel {
+  EMAIL
+  WHATSAPP
+  BOTH
+}
+
+enum MarketingAudienceType {
+  ALL_ELIGIBLE
+  REGISTERED_CUSTOMERS
+  PREVIOUS_BUYERS
+  CUSTOMER_GROUP
+  SELECTED_CUSTOMERS
+}
+
+enum MarketingCampaignStatus {
+  DRAFT
+  SCHEDULED
+  QUEUED
+  SENDING
+  SENT
+  PARTIAL
+  FAILED
+  PAUSED_BY_MASTER
+  CANCELLED
+}
+
+enum DeliveryRecipientStatus {
+  PENDING
+  PROCESSING
+  SENT
+  DELIVERED
+  READ
+  OPENED
+  CLICKED
+  FAILED
+  PAUSED_BY_MASTER
+  SKIPPED_NO_CONSENT
+  CANCELLED
+}
+
+model MarketingNotificationSetting {
+  id                        String   @id @default("default")
+  masterAutoEnabled         Boolean  @default(true) @map("master_auto_enabled")
+  newProductEmailEnabled    Boolean  @default(true) @map("new_product_email_enabled")
+  newProductWhatsappEnabled Boolean  @default(false) @map("new_product_whatsapp_enabled")
+  newOfferEmailEnabled      Boolean  @default(true) @map("new_offer_email_enabled")
+  newOfferWhatsappEnabled   Boolean  @default(false) @map("new_offer_whatsapp_enabled")
+  saleEmailEnabled          Boolean  @default(true) @map("sale_email_enabled")
+  saleWhatsappEnabled       Boolean  @default(false) @map("sale_whatsapp_enabled")
+  updatedByAdminId          String?  @map("updated_by_admin_id")
+  updatedByEmail            String?  @map("updated_by_email")
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @updatedAt @map("updated_at")
+
+  @@map("marketing_notification_settings")
+}
+
+model NotificationSettingAuditLog {
+  id            String   @id @default(cuid())
+  settingKey    String   @map("setting_key") @db.VarChar(120)
+  previousValue String?  @map("previous_value") @db.VarChar(120)
+  newValue      String?  @map("new_value") @db.VarChar(120)
+  reason        String?  @db.VarChar(255)
+  adminId       String?  @map("admin_id")
+  adminEmail    String?  @map("admin_email")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([settingKey])
+  @@index([createdAt])
+  @@map("notification_setting_audit_logs")
+}
+
+model MarketingCampaign {
+  id                     String                    @id @default(cuid())
+  campaignName           String                    @map("campaign_name") @db.VarChar(255)
+  title                  String                    @db.VarChar(255)
+  message                String                    @db.Text
+  imageUrl               String?                   @map("image_url") @db.Text
+  triggerSource          MarketingTriggerSource    @default(MANUAL) @map("trigger_source")
+  notificationType       MarketingNotificationType @default(CUSTOM_ANNOUNCEMENT) @map("notification_type")
+  channel                MarketingChannel          @default(EMAIL)
+  audienceType           MarketingAudienceType     @default(ALL_ELIGIBLE) @map("audience_type")
+  targetCustomerIds      Json?                     @map("target_customer_ids")
+  productUrl             String?                   @map("product_url") @db.VarChar(500)
+  offerUrl               String?                   @map("offer_url") @db.VarChar(500)
+  relatedProductId       String?                   @map("related_product_id")
+  relatedCouponId        String?                   @map("related_coupon_id")
+  relatedFestivalId      String?                   @map("related_festival_id")
+  metadata               Json?
+  idempotencyKey         String?                   @unique @map("idempotency_key") @db.VarChar(191)
+  status                 MarketingCampaignStatus   @default(DRAFT)
+  scheduledAt            DateTime?                 @map("scheduled_at")
+  sentAt                 DateTime?                 @map("sent_at")
+  checklistConfirmed     Boolean                   @default(false) @map("checklist_confirmed")
+  totalRecipients        Int                       @default(0) @map("total_recipients")
+  eligibleEmailCount     Int                       @default(0) @map("eligible_email_count")
+  eligibleWhatsappCount  Int                       @default(0) @map("eligible_whatsapp_count")
+  sentCount              Int                       @default(0) @map("sent_count")
+  deliveredCount         Int                       @default(0) @map("delivered_count")
+  failedCount            Int                       @default(0) @map("failed_count")
+  pendingCount           Int                       @default(0) @map("pending_count")
+  createdByAdminId       String?                   @map("created_by_admin_id")
+  createdAt              DateTime                  @default(now()) @map("created_at")
+  updatedAt              DateTime                  @updatedAt @map("updated_at")
+
+  recipients             MarketingCampaignRecipient[]
+  logs                   NotificationDeliveryLog[]
+
+  @@index([triggerSource, status])
+  @@index([channel, status])
+  @@index([scheduledAt, status])
+  @@index([createdAt])
+  @@map("marketing_campaigns")
+}
+
+model MarketingCampaignRecipient {
+  id                String                  @id @default(cuid())
+  campaignId        String                  @map("campaign_id")
+  customerId        String                  @map("customer_id")
+  channel           MarketingChannel
+  destination       String                  @db.VarChar(255)
+  status            DeliveryRecipientStatus @default(PENDING)
+  attempts          Int                     @default(0)
+  nextRetryAt       DateTime?               @map("next_retry_at")
+  providerMessageId String?                 @map("provider_message_id") @db.VarChar(255)
+  errorMessage      String?                 @map("error_message") @db.Text
+  sentAt            DateTime?               @map("sent_at")
+  deliveredAt       DateTime?               @map("delivered_at")
+  openedAt          DateTime?               @map("opened_at")
+  clickedAt         DateTime?               @map("clicked_at")
+  readAt            DateTime?               @map("read_at")
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+
+  campaign          MarketingCampaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  customer          Customer                @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  logs              NotificationDeliveryLog[]
+
+  @@unique([campaignId, customerId, channel])
+  @@index([status, nextRetryAt])
+  @@index([campaignId, status])
+  @@index([customerId])
+  @@index([providerMessageId])
+  @@map("marketing_campaign_recipients")
+}
+
+model NotificationDeliveryLog {
+  id                String                      @id @default(cuid())
+  campaignId        String?                     @map("campaign_id")
+  recipientId       String?                     @map("recipient_id")
+  customerId        String?                     @map("customer_id")
+  channel           MarketingChannel
+  provider          String                      @db.VarChar(60)
+  eventType         String                      @map("event_type") @db.VarChar(60)
+  providerMessageId String?                     @map("provider_message_id") @db.VarChar(255)
+  statusCode        Int?                        @map("status_code")
+  detail            String?                     @db.Text
+  rawPayload        Json?                       @map("raw_payload")
+  createdAt         DateTime                    @default(now()) @map("created_at")
+
+  campaign          MarketingCampaign?          @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  recipient         MarketingCampaignRecipient? @relation(fields: [recipientId], references: [id], onDelete: SetNull)
+  customer          Customer?                   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([campaignId])
+  @@index([recipientId])
+  @@index([customerId])
+  @@index([providerMessageId])
+  @@index([createdAt])
+  @@map("notification_delivery_logs")
+}
+
+model NotificationTemplate {
+  id           String   @id @default(cuid())
+  eventKey     String   @unique @map("event_key") @db.VarChar(120)
+  channel      MarketingChannel
+  name         String   @db.VarChar(191)
+  templateName String?  @map("template_name") @db.VarChar(191)
+  languageCode String   @default("en_US") @map("language_code") @db.VarChar(20)
+  subject      String?  @db.VarChar(255)
+  bodyPreview  String?  @map("body_preview") @db.Text
+  isApproved   Boolean  @default(false) @map("is_approved")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("notification_templates")
+}
+
+model HomepageSectionSetting {
+  sectionKey       String   @id @map("section_key") @db.VarChar(60)
+  isEnabled        Boolean  @default(true) @map("is_enabled")
+  heading          String   @db.VarChar(191)
+  accentWord       String?  @map("accent_word") @db.VarChar(80)
+  subtitle         String?  @db.Text
+  viewAllLabel     String?  @map("view_all_label") @db.VarChar(80)
+  viewAllUrl       String?  @map("view_all_url") @db.VarChar(255)
+  displayOrder     Int      @default(1) @map("display_order")
+  desktopLimit     Int      @default(4) @map("desktop_limit")
+  mobileLimit      Int      @default(4) @map("mobile_limit")
+  seededDefaults   Boolean  @default(false) @map("seeded_defaults")
+  updatedByAdminId String?  @map("updated_by_admin_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@index([displayOrder])
+  @@map("homepage_section_settings")
+}
+
+model HomepageSectionProduct {
+  id               String   @id @default(cuid())
+  sectionKey       String   @map("section_key") @db.VarChar(60)
+  productId        String?  @map("product_id")
+  itemType         String   @default("PRODUCT") @map("item_type") @db.VarChar(30)
+  customTitle      String?  @map("custom_title") @db.VarChar(255)
+  customSubtitle   String?  @map("custom_subtitle") @db.VarChar(255)
+  customImageUrl   String?  @map("custom_image_url") @db.Text
+  customLinkUrl    String?  @map("custom_link_url") @db.VarChar(500)
+  displayOrder     Int      @default(0) @map("display_order")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  product          Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([sectionKey, productId])
+  @@index([sectionKey, displayOrder])
+  @@map("homepage_section_products")
+}
+
+model WeddingEditCard {
+  id              String   @id @default(cuid())
+  label           String   @db.VarChar(120)
+  title           String   @db.VarChar(191)
+  description     String   @db.Text
+  imageUrl        String   @map("image_url") @db.Text
+  publicId        String?  @map("public_id") @db.VarChar(255)
+  destinationType String   @default("CUSTOM") @map("destination_type") @db.VarChar(40)
+  destinationUrl  String   @default("/collections") @map("destination_url") @db.VarChar(500)
+  displayOrder    Int      @default(0) @map("display_order")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@index([displayOrder, isActive])
+  @@map("wedding_edit_cards")
+}
+
+model OtpChallenge {
+  id                String    @id @default(cuid())
+  channel           String    @default("WHATSAPP") @db.VarChar(20)
+  purpose           String    @db.VarChar(32)
+  identifier        String    @db.VarChar(191)
+  otpHash           String    @map("otp_hash") @db.VarChar(128)
+  attemptCount      Int       @default(0) @map("attempt_count")
+  maxAttempts       Int       @default(5) @map("max_attempts")
+  resendCount       Int       @default(0) @map("resend_count")
+  expiresAt         DateTime  @map("expires_at")
+  verifiedAt        DateTime? @map("verified_at")
+  consumedAt        DateTime? @map("consumed_at")
+  resetTokenJti     String?   @map("reset_token_jti") @db.VarChar(128)
+  resetUsedAt       DateTime? @map("reset_used_at")
+  providerMessageId String?   @map("provider_message_id") @db.VarChar(191)
+  metadata          Json?
+  ipAddress         String?   @map("ip_address") @db.VarChar(64)
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@index([channel, purpose, identifier, createdAt], map: "idx_otp_lookup")
+  @@index([expiresAt], map: "idx_otp_expires")
+  @@index([resetTokenJti], map: "idx_otp_reset_jti")
+  @@map("otp_challenges")
+}
+
+model AuthAuditLog {
+  id               String   @id @default(cuid())
+  eventType        String   @map("event_type") @db.VarChar(64)
+  channel          String?  @db.VarChar(20)
+  purpose          String?  @db.VarChar(32)
+  identifierMasked String?  @map("identifier_masked") @db.VarChar(191)
+  userId           Int?     @map("user_id")
+  customerId       String?  @map("customer_id") @db.VarChar(191)
+  status           String   @db.VarChar(24)
+  detail           String?  @db.VarChar(255)
+  ipAddress        String?  @map("ip_address") @db.VarChar(64)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@index([eventType, createdAt], map: "idx_auth_audit_event")
+  @@index([userId, createdAt], map: "idx_auth_audit_user")
+  @@map("auth_audit_logs")
+}
+
+model AdminLowStockNotification {
+  id             String    @id @default(cuid())
+  variantId      String    @map("variant_id")
+  productId      String    @map("product_id")
+  productName    String    @map("product_name") @db.VarChar(255)
+  sku            String    @db.VarChar(120)
+  colorName      String    @map("color_name") @db.VarChar(100)
+  sizeName       String    @map("size_name") @db.VarChar(100)
+  stockQuantity  Int       @map("stock_quantity")
+  threshold      Int       @default(2)
+  isRead         Boolean   @default(false) @map("is_read")
+  readAt         DateTime? @map("read_at")
+  readByAdminId  String?   @map("read_by_admin_id")
+  emailStatus    String    @default("PENDING") @map("email_status") @db.VarChar(30)
+  emailAttempts  Int       @default(0) @map("email_attempts")
+  emailSentAt    DateTime? @map("email_sent_at")
+  emailRecipient String?   @map("email_recipient") @db.VarChar(500)
+  emailError     String?   @map("email_error") @db.Text
+  targetUrl      String?   @map("target_url") @db.VarChar(500)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  product Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([variantId], map: "admin_low_stock_variant_idx")
+  @@index([productId], map: "admin_low_stock_product_idx")
+  @@index([isRead], map: "admin_low_stock_read_idx")
+  @@index([emailStatus], map: "admin_low_stock_email_status_idx")
+  @@index([createdAt], map: "admin_low_stock_created_at_idx")
+  @@map("admin_low_stock_notifications")
+}
+
+
 
 

@@ -1,4 +1,5 @@
 import express from 'express';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import cors from 'cors';
@@ -9,20 +10,29 @@ import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import prisma from './config/prisma.js';
 import { apiLimiter } from './middleware/rateLimiter.js';
+import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { sendSuccess } from './utils/response.js';
 import apiRoutes from './routes/index.js';
 import { startInvoiceRetryWorker } from './services/invoiceWorker.js';
+import { startTrackingScheduler } from './services/tracking.scheduler.js';
+import { startNotificationScheduler } from './services/notification.service.js';
+import { startMarketingWorker } from './services/marketing.service.js';
+import { initSocketServer } from './services/socket.service.js';
 import { getOrInitStoreSettings } from './services/invoice.service.js';
-
-dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../.env.local'), override: true });
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
+
+// Safely serialize Prisma BigInt values (e.g., paise fields on Invoice/CreditNote) in JSON responses
+app.set('json replacer', (_key, value) => (typeof value === 'bigint' ? Number(value) : value));
 
 // Security Headers
 app.use(
@@ -57,22 +67,27 @@ setInterval(async () => {
   }
 }, 25000).unref();
 
-// Strict CORS with exact origin and credentials
+const ALLOWED_ORIGINS = String(process.env.FRONTEND_URL || 'http://localhost:3000')
+  .split(',')
+  .map((u) => u.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+// Strict CORS with exact frontend origin and credentials
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (
-        !origin ||
-        origin === FRONTEND_URL ||
-        origin === 'http://localhost:3000' ||
-        origin === 'http://127.0.0.1:3000' ||
-        /^http:\/\/localhost:\d+$/.test(origin) ||
-        /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)
-      ) {
-        callback(null, true);
-      } else {
-        callback(null, false);
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/+$/, '');
+      const isAllowedProd = ALLOWED_ORIGINS.includes(normalized);
+      const isLocalDev =
+        process.env.NODE_ENV !== 'production' &&
+        (/^http:\/\/localhost:\d+$/.test(normalized) ||
+          /^http:\/\/127\.0\.0\.1:\d+$/.test(normalized));
+
+      if (isAllowedProd || isLocalDev) {
+        return callback(null, true);
       }
+      return callback(null, false);
     },
     credentials: true,
   })
@@ -80,9 +95,19 @@ app.use(
 
 app.use(compression());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
-app.use(express.json({ limit: '10mb' }));
+app.use(
+  express.json({
+    limit: '10mb',
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
+
+// CSRF protection for cookie-authenticated browser requests (webhooks have no auth cookies)
+app.use('/api', csrfProtection);
 
 // Apply global rate limiting to all /api routes
 app.use('/api', apiLimiter);
@@ -136,8 +161,10 @@ app.get('/api/health', async (req, res, next) => {
   }
 });
 
-// Static uploads
+// Static uploads & store assets (invoice logo / authorised signatory image)
 app.use('/uploads', express.static(path.resolve(__dirname, '../../frontend/public/uploads')));
+app.use('/store-assets', express.static(path.resolve(__dirname, '../assets/store')));
+app.use('/api/store-assets', express.static(path.resolve(__dirname, '../assets/store')));
 
 // Mount Main API Router
 app.use('/api', apiRoutes);
@@ -157,10 +184,16 @@ export const startServer = async () => {
     console.error('✗ [Database Error] Could not connect to MySQL database:', dbError.message);
   }
 
-  const server = app.listen(PORT, () => {
+  const httpServer = http.createServer(app);
+  initSocketServer(httpServer, ALLOWED_ORIGINS);
+
+  const server = httpServer.listen(PORT, () => {
     console.log(`✓ [Backend] MUSKAN COLLECTION server active at http://localhost:${PORT}`);
     getOrInitStoreSettings().catch(() => {});
     startInvoiceRetryWorker();
+    startTrackingScheduler();
+    startNotificationScheduler();
+    startMarketingWorker();
   });
 
   server.on('error', (err) => {

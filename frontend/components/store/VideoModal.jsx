@@ -15,7 +15,7 @@ export default function VideoModal({ isOpen, onClose, video }) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 bg-ink/80 backdrop-blur-sm"
+          className="fixed inset-0 bg-black/80 backdrop-blur-sm"
         />
 
         {/* Modal Window */}
@@ -23,7 +23,7 @@ export default function VideoModal({ isOpen, onClose, video }) {
           initial={{ scale: 0.95, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.95, opacity: 0 }}
-          className="relative w-full max-w-3xl bg-ink rounded-2xl overflow-hidden shadow-2xl z-10 border border-champagne/30"
+          className="relative w-full max-w-3xl bg-[#111111] rounded-2xl overflow-hidden shadow-2xl z-10 border border-champagne/30"
         >
           {/* Close button */}
           <button
@@ -46,12 +46,12 @@ export default function VideoModal({ isOpen, onClose, video }) {
           </div>
 
           {/* Video Metadata */}
-          <div className="p-4 sm:p-6 bg-gradient-to-t from-ink via-ink/90 to-transparent text-white">
-            <h3 className="font-serif text-lg sm:text-xl font-bold text-champagne mb-1">
+          <div className="p-4 sm:p-6 bg-gradient-to-t from-[#111111] via-[#111111]/95 to-[#111111] text-[#F5F1EA]">
+            <h3 className="font-serif text-lg sm:text-xl font-bold text-[#D4AF37] mb-1">
               {video.title}
             </h3>
             {video.description && (
-              <p className="text-xs sm:text-sm text-white/80 font-light">
+              <p className="text-xs sm:text-sm text-[#F5F1EA]/85 font-light">
                 {video.description}
               </p>
             )}

@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 
 const CONFIRMED_STATUSES = new Set(['CONFIRMED', 'PROCESSING', 'DISPATCHED', 'DELIVERED']);
 
-export default function DownloadInvoiceButton({ order, showEmailAction = false }) {
+export default function DownloadInvoiceButton({ order, showEmailAction = false, compact = false }) {
   const [invoiceMeta, setInvoiceMeta] = useState(order?.invoice || null);
   const [creditNoteMeta, setCreditNoteMeta] = useState(order?.creditNote || null);
   const [fullPreviewData, setFullPreviewData] = useState(null);
@@ -109,7 +109,7 @@ export default function DownloadInvoiceButton({ order, showEmailAction = false }
           : invoiceMeta.invoiceNumber;
       await downloadCustomerInvoicePdf(invoiceMeta.id, targetNum, type);
       toast.success(
-        type === 'credit-note' ? 'Credit Note PDF downloaded.' : 'Tax Invoice PDF downloaded.'
+        type === 'credit-note' ? 'Credit Note PDF downloaded.' : 'Invoice PDF downloaded.'
       );
     } catch (err) {
       toast.error(err?.message || 'Could not download invoice, please try again');
@@ -139,23 +139,27 @@ export default function DownloadInvoiceButton({ order, showEmailAction = false }
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={compact ? 'w-full' : 'flex flex-wrap items-center gap-2'}>
         <button
           type="button"
           onClick={() => handleDownload('invoice')}
           disabled={downloading}
           aria-label={`Download invoice for order ${order.orderNumber}`}
-          className="min-h-[40px] px-4 py-2 rounded-lg border border-[var(--text-heading-sub)]/60 bg-transparent text-[var(--text-heading-sub)] hover:bg-[var(--surface-raised)] hover:border-[var(--gold)] text-xs font-semibold transition-all duration-200 inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-2 disabled:opacity-50"
+          className={
+            compact
+              ? 'w-full min-h-[38px] px-4 py-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--ink)]/30 text-[var(--text-primary)] text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-50'
+              : 'min-h-[40px] px-4 py-2 rounded-lg border border-[var(--text-heading-sub)]/60 bg-transparent text-[var(--text-heading-sub)] hover:bg-[var(--surface-raised)] hover:border-[var(--gold)] text-xs font-semibold transition-all duration-200 inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-2 disabled:opacity-50'
+          }
         >
           {downloading ? (
-            <Loader2 className="w-4 h-4 animate-spin text-[var(--gold)]" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
           ) : (
-            <Download className="w-4 h-4 text-[var(--gold)]" />
+            <Download className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
           )}
           <span>Download Invoice</span>
         </button>
 
-        {creditNoteMeta && (
+        {!compact && creditNoteMeta && (
           <button
             type="button"
             onClick={() => handleDownload('credit-note')}
@@ -168,17 +172,19 @@ export default function DownloadInvoiceButton({ order, showEmailAction = false }
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={handleOpenPreview}
-          aria-label={`Preview invoice for order ${order.orderNumber}`}
-          className="min-h-[40px] px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--surface-raised)] transition-colors inline-flex items-center gap-1.5"
-        >
-          <Eye className="w-3.5 h-3.5 text-[var(--gold)]" />
-          <span>View Invoice</span>
-        </button>
+        {!compact && (
+          <button
+            type="button"
+            onClick={handleOpenPreview}
+            aria-label={`Preview invoice for order ${order.orderNumber}`}
+            className="min-h-[40px] px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--surface-raised)] transition-colors inline-flex items-center gap-1.5"
+          >
+            <Eye className="w-3.5 h-3.5 text-[var(--gold)]" />
+            <span>View Invoice</span>
+          </button>
+        )}
 
-        {showEmailAction && (
+        {!compact && showEmailAction && (
           <button
             type="button"
             disabled={resending}

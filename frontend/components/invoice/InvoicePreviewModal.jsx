@@ -33,6 +33,23 @@ function fmtDate(val) {
   });
 }
 
+function resolveStoreAssetUrl(assetPath) {
+  if (!assetPath) return null;
+  const clean = String(assetPath).trim();
+  if (!clean) return null;
+  if (/^https?:\/\//i.test(clean)) return clean;
+  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+  const originBase = apiBase.replace(/\/api$/, '');
+  if (clean.includes('backend/assets/store/')) {
+    const fileName = clean.split('backend/assets/store/').pop();
+    return `${originBase}/store-assets/${fileName}`;
+  }
+  if (clean.startsWith('frontend/public/')) {
+    return `/${clean.replace(/^frontend\/public\//, '')}`;
+  }
+  return clean.startsWith('/') ? clean : `/${clean}`;
+}
+
 export default function InvoicePreviewModal({
   isOpen,
   onClose,
@@ -148,7 +165,7 @@ export default function InvoicePreviewModal({
   const slabs = tax.slabs || [];
   const terms = String(
     storeSettings?.invoiceTerms ||
-      'Goods once sold will not be exchanged unless found with manufacturing defect before use.\nAll subject to Bhilwara jurisdiction only.\nE&OE'
+      'NO CLAIM, NO GUARANTEE, NO EXCHANGE.\nGoods once sold will not be exchanged unless a manufacturing defect is found before use.\nAll subject to Bhilwara jurisdiction only.\nE. & O.E.'
   )
     .split('\n')
     .filter(Boolean);
@@ -156,6 +173,12 @@ export default function InvoicePreviewModal({
   const phones = [storeSettings?.phone1 || '98293-56967', storeSettings?.phone2 || '92146-33654']
     .filter(Boolean)
     .join(', ');
+
+  const businessName = storeSettings?.businessName || 'MUSKAN COLLECTION';
+  const signatureUrl = resolveStoreAssetUrl(
+    storeSettings?.signaturePath || 'frontend/public/logo/authorised-signature.png'
+  );
+  const logoUrl = resolveStoreAssetUrl(storeSettings?.logoPath) || '/logo/brand-emblem.jpg';
 
   const modalContent = (
     <div className="invoice-root" data-theme={invoiceTheme}>
@@ -177,7 +200,7 @@ export default function InvoicePreviewModal({
           <div className="inv-toolbar">
             <div>
               <p className="inv-toolbar-eyebrow">
-                {creditNote ? 'GST Credit Note Preview' : 'GST Tax Invoice Preview'}
+                {creditNote ? 'Credit Note Preview' : 'Invoice Preview'}
               </p>
               <p id="invoice-modal-title" className="inv-toolbar-title">
                 {creditNote ? creditNote.creditNoteNumber : invoice.invoiceNumber}
@@ -190,11 +213,11 @@ export default function InvoicePreviewModal({
                   type="button"
                   disabled={downloading}
                   onClick={() => onDownloadPdf('invoice')}
-                  aria-label="Download Tax Invoice PDF"
+                  aria-label="Download Invoice PDF"
                   className="inv-btn inv-btn-primary"
                 >
                   <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{downloading ? 'Downloading...' : 'Download PDF'}</span>
+                  <span>{downloading ? 'Downloading...' : 'Download Invoice'}</span>
                 </button>
               )}
 
@@ -203,7 +226,7 @@ export default function InvoicePreviewModal({
                   type="button"
                   disabled={downloading}
                   onClick={() => onDownloadPdf('credit-note')}
-                  aria-label="Download GST Credit Note PDF"
+                  aria-label="Download Credit Note PDF"
                   className="inv-btn inv-btn-secondary"
                 >
                   <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -255,25 +278,23 @@ export default function InvoicePreviewModal({
             <div className="inv-paper">
               {/* 1. Header */}
               <header className="inv-header inv-no-break">
-                <p className="inv-shree">|| SHREE ||</p>
                 <div className="inv-brand-row">
                   <img
-                    src="/logo/brand-emblem.jpg"
-                    alt="Muskan Collection Logo"
+                    src={logoUrl}
+                    alt={`${businessName} Logo`}
                     className="inv-logo"
                   />
                   <div>
-                    <h1 className="inv-brand-name">
-                      {storeSettings?.businessName || 'MUSKAN COLLECTION'}
-                    </h1>
+                    <h1 className="inv-brand-name">{businessName}</h1>
                     <p className="inv-doc-type">
-                      {creditNote ? 'CREDIT NOTE (GST)' : 'TAX INVOICE'}
+                      {creditNote ? 'CREDIT NOTE' : 'TAX INVOICE'}
                     </p>
                   </div>
                 </div>
                 <p className="inv-address">
-                  {storeSettings?.address || 'Shop No. 13 & 26, D Plaza, Azad Chowk'},{' '}
-                  {storeSettings?.city || 'Bhilwara'} - {storeSettings?.pincode || '311001'}
+                  {storeSettings?.address || '2nd Floor, Azad Chowk'},{' '}
+                  {storeSettings?.city || 'Bhilwara'}, {storeSettings?.state || 'Rajasthan'} –{' '}
+                  {storeSettings?.pincode || '311001'}
                 </p>
               </header>
 
@@ -374,15 +395,15 @@ export default function InvoicePreviewModal({
                 <table className="inv-table">
                   <thead>
                     <tr>
-                      <th scope="col" style={{ textAlign: 'center' }}>Sr.No</th>
-                      <th scope="col" style={{ textAlign: 'left' }}>Particulars</th>
-                      <th scope="col" style={{ textAlign: 'center' }}>HSN</th>
+                      <th scope="col" style={{ textAlign: 'center' }}>Sr. No.</th>
+                      <th scope="col" style={{ textAlign: 'left' }}>Product Name</th>
+                      <th scope="col" style={{ textAlign: 'center' }}>HSN Code</th>
                       <th scope="col" style={{ textAlign: 'center' }}>Size</th>
-                      <th scope="col" style={{ textAlign: 'left' }}>Design/SKU</th>
+                      <th scope="col" style={{ textAlign: 'left' }}>Design</th>
                       <th scope="col" className="inv-num">Qty</th>
-                      <th scope="col" style={{ textAlign: 'center' }}>GST%</th>
-                      <th scope="col" className="inv-num">Price</th>
-                      <th scope="col" className="inv-num">Amount</th>
+                      <th scope="col" style={{ textAlign: 'center' }}>GST Rate</th>
+                      <th scope="col" className="inv-num">Price (Incl. GST)</th>
+                      <th scope="col" className="inv-num">Amount (Incl. GST)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -428,18 +449,18 @@ export default function InvoicePreviewModal({
                     <p className="inv-words-value">{tax.amountInWords}</p>
                   </div>
                   <p className="inv-gst-note">
-                    Includes GST Amount of{' '}
-                    <strong style={{ color: 'var(--inv-text)', fontWeight: 600 }}>
-                      {fmtPaise(invoice.gstTotalPaise)}
-                    </strong>{' '}
-                    (All product prices are GST inclusive).
+                    All product prices are inclusive of applicable GST rates.
                   </p>
                 </div>
 
                 <div className="inv-summary-col">
                   <div className="inv-summary-lines">
                     <div className="inv-summary-line">
-                      <span className="inv-summary-label">Subtotal:</span>
+                      <span className="inv-summary-label">Total Quantity:</span>
+                      <span className="inv-summary-val">{tax.totalQty || 0} pcs</span>
+                    </div>
+                    <div className="inv-summary-line">
+                      <span className="inv-summary-label">Subtotal (Incl. GST):</span>
                       <span className="inv-summary-val">{fmtPaise(invoice.subtotalPaise)}</span>
                     </div>
                     {Number(invoice.discountPaise) > 0 && (
@@ -451,7 +472,7 @@ export default function InvoicePreviewModal({
                       </div>
                     )}
                     <div className="inv-summary-line">
-                      <span className="inv-summary-label">Shipping:</span>
+                      <span className="inv-summary-label">Shipping Charges:</span>
                       <span className="inv-summary-val">
                         {Number(invoice.shippingPaise) > 0
                           ? fmtPaise(invoice.shippingPaise)
@@ -459,57 +480,50 @@ export default function InvoicePreviewModal({
                       </span>
                     </div>
                     <div className="inv-summary-line">
-                      <span className="inv-summary-label">Include GST Amount:</span>
-                      <span className="inv-summary-val">{fmtPaise(invoice.gstTotalPaise)}</span>
+                      <span className="inv-summary-label">Grand Total:</span>
+                      <span className="inv-summary-val">{fmtPaise(invoice.netAmountPaise)}</span>
                     </div>
                   </div>
 
                   <div className="inv-net-box">
-                    <span className="inv-net-label">NET AMOUNT</span>
+                    <span className="inv-net-label">NET PAYABLE AMOUNT</span>
                     <span className="inv-net-amount">{fmtPaise(invoice.netAmountPaise)}</span>
                   </div>
                 </div>
               </div>
 
-              {/* 6. GST Summary by Slab (Clean Semantic Table) */}
+              {/* 6. GST Summary (Percentage Breakdown Only) */}
               <div className="inv-slab-box inv-no-break">
-                <p className="inv-section-gold-title">GST Summary by Slab</p>
+                <p className="inv-section-gold-title">GST Summary</p>
+                <div className="inv-gst-totals-strip">
+                  <span>
+                    Tax Type:{' '}
+                    <strong>
+                      {tax.isIntraState ? 'Intra-State (CGST + SGST)' : 'Inter-State (IGST)'}
+                    </strong>
+                  </span>
+                </div>
                 <div className="inv-slab-table-wrap">
                   <table className="inv-slab-table">
                     <thead>
                       <tr>
-                        <th scope="col">Slab</th>
-                        <th scope="col" className="inv-num">Taxable Value</th>
-                        <th scope="col" className="inv-num">CGST</th>
-                        <th scope="col" className="inv-num">SGST/IGST</th>
-                        <th scope="col" className="inv-num">Total GST</th>
+                        <th scope="col">GST Rate</th>
+                        <th scope="col" className="inv-num">CGST (%)</th>
+                        <th scope="col" className="inv-num">SGST / IGST (%)</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {slabs.map((slab) => {
-                        const totalSlabGst = tax.isIntraState
-                          ? Number(slab.cgstPaise || 0) + Number(slab.sgstPaise || 0)
-                          : Number(slab.igstPaise || 0);
-                        return (
-                          <tr key={slab.gstRate}>
-                            <td style={{ fontWeight: 600 }}>{slab.gstRate}% GST</td>
-                            <td className="inv-num">{fmtPaise(slab.taxablePaise)}</td>
-                            <td className="inv-num">
-                              {tax.isIntraState
-                                ? `${fmtPaise(slab.cgstPaise)} (${slab.halfRate}%)`
-                                : '—'}
-                            </td>
-                            <td className="inv-num">
-                              {tax.isIntraState
-                                ? `${fmtPaise(slab.sgstPaise)} (${slab.halfRate}%)`
-                                : `${fmtPaise(slab.igstPaise)} (${slab.gstRate}%)`}
-                            </td>
-                            <td className="inv-num" style={{ fontWeight: 600 }}>
-                              {fmtPaise(totalSlabGst)}
-                            </td>
-                          </tr>
-                        );
-                      })}
+                      {slabs.map((slab) => (
+                        <tr key={slab.gstRate}>
+                          <td style={{ fontWeight: 600 }}>{slab.gstRate}% GST</td>
+                          <td className="inv-num">
+                            {tax.isIntraState ? `${slab.halfRate}%` : '—'}
+                          </td>
+                          <td className="inv-num">
+                            {tax.isIntraState ? `${slab.halfRate}%` : `${slab.gstRate}%`}
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -526,9 +540,16 @@ export default function InvoicePreviewModal({
                   </ol>
                 </div>
                 <div className="inv-sign-col">
-                  <p className="inv-sign-for">
-                    For {storeSettings?.businessName || 'MUSKAN COLLECTION'}
-                  </p>
+                  <p className="inv-sign-for">For {businessName}</p>
+                  <div className="inv-sign-box">
+                    {signatureUrl && (
+                      <img
+                        src={signatureUrl}
+                        alt="Authorised Signatory Signature"
+                        className="inv-sign-img"
+                      />
+                    )}
+                  </div>
                   <div className="inv-sign-line" />
                   <p className="inv-sign-label">Authorised Signatory</p>
                 </div>
@@ -536,7 +557,7 @@ export default function InvoicePreviewModal({
 
               {/* 8. Computer-Generated Footer */}
               <p className="inv-footer-note">
-                This is a computer-generated invoice · Thank you for shopping with Muskan Collection.
+                This is a computer-generated invoice · Thank you for shopping with {businessName}.
               </p>
             </div>
           </div>

@@ -35,12 +35,31 @@ export const checkDeliveryPincode = async (pincode, { subtotal = 0, paymentMetho
   return res.data;
 };
 
-export const calculateShippingRate = async ({ pincode, subtotal = 0, paymentMethod = 'ONLINE', weightKg = 1.2 }) => {
+export const calculateShippingRate = async ({
+  pincode,
+  subtotal = 0,
+  paymentMethod = 'ONLINE',
+  items = null,
+  couponCode = null,
+  customerPhone = null,
+  weightKg = null,
+  lengthCm = null,
+  breadthCm = null,
+  heightCm = null,
+  courierId = null,
+}) => {
   const res = await api.post('/delivery/calculate-rate', {
     pincode,
-    subtotal: Number(subtotal),
+    subtotal: Number(subtotal) || 0,
     paymentMethod,
-    weightKg,
+    ...(Array.isArray(items) && items.length > 0 ? { items } : {}),
+    ...(couponCode ? { couponCode: String(couponCode).trim() } : {}),
+    ...(customerPhone ? { customerPhone: String(customerPhone).trim() } : {}),
+    ...(weightKg !== null && weightKg !== undefined ? { weightKg: Number(weightKg) } : {}),
+    ...(lengthCm !== null && lengthCm !== undefined ? { lengthCm: Number(lengthCm) } : {}),
+    ...(breadthCm !== null && breadthCm !== undefined ? { breadthCm: Number(breadthCm) } : {}),
+    ...(heightCm !== null && heightCm !== undefined ? { heightCm: Number(heightCm) } : {}),
+    ...(courierId ? { courierId: String(courierId) } : {}),
   });
   return res.data;
 };

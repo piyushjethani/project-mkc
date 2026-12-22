@@ -45,10 +45,10 @@ router.post('/wishlist', addWishlistProduct);
 router.post('/wishlist/sync', syncCustomerWishlist);
 router.delete('/wishlist/:productId', removeWishlistProduct);
 
-// COD Refund Account (encrypted at rest)
-router.get('/refund-account', getRefundAccount);
-router.put('/refund-account', upsertRefundAccount);
-router.delete('/refund-account', deleteRefundAccount);
+// // COD Refund Account (encrypted at rest)
+// router.get('/refund-account', getRefundAccount);
+// router.put('/refund-account', upsertRefundAccount);
+// router.delete('/refund-account', deleteRefundAccount);
 
 // Preferences & Account Deletion
 router.patch('/settings', updateAccountSettings);

@@ -117,14 +117,67 @@ export const getSubcategories = async (req, res, next) => {
 
 // ================= ADMIN CONTROLLERS =================
 
+function toSlug(value) {
+  return String(value || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/(^-|-$)+/g, '');
+}
+
+function unwrapImageUrl(rawUrl) {
+  if (rawUrl === undefined || rawUrl === null) return rawUrl;
+  const trimmed = String(rawUrl).trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const imgUrlParam = parsed.searchParams.get('imgurl') || parsed.searchParams.get('url');
+    if (imgUrlParam && /^https?:\/\//i.test(imgUrlParam)) {
+      return imgUrlParam.trim();
+    }
+  } catch {
+    // Keep non-URL strings (e.g. /uploads/...) as-is
+  }
+  return trimmed;
+}
+
+function buildCatalogWriteData(body = {}, { requireSlugFromName = false } = {}) {
+  const { imageUrl, image, slug, name, ...rest } = body;
+  const rawImage = image !== undefined ? image : imageUrl;
+  const resolvedImage = rawImage !== undefined ? unwrapImageUrl(rawImage) : undefined;
+  const resolvedSlug = slug ? toSlug(slug) : requireSlugFromName && name ? toSlug(name) : undefined;
+
+  return {
+    ...rest,
+    ...(name !== undefined ? { name } : {}),
+    ...(resolvedSlug !== undefined ? { slug: resolvedSlug } : {}),
+    ...(resolvedImage !== undefined ? { image: resolvedImage } : {}),
+  };
+}
+
 /**
  * POST /api/admin/categories
  */
 export const createCategory = async (req, res, next) => {
   try {
-    const category = await prisma.category.create({
-      data: req.body,
-    });
+    const data = buildCatalogWriteData(req.body, { requireSlugFromName: true });
+    if (!data.slug || data.slug.length < 2) {
+      return sendError(res, {
+        message: 'A valid category slug (at least 2 characters) is required.',
+        statusCode: 422,
+      });
+    }
+
+    const existing = await prisma.category.findUnique({ where: { slug: data.slug } });
+    if (existing) {
+      return sendError(res, {
+        message: `A category with slug "${data.slug}" already exists.`,
+        statusCode: 409,
+      });
+    }
+
+    const category = await prisma.category.create({ data });
 
     return sendSuccess(res, {
       message: 'Category created successfully.',
@@ -142,10 +195,23 @@ export const createCategory = async (req, res, next) => {
 export const updateCategory = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const data = buildCatalogWriteData(req.body);
+
+    if (data.slug) {
+      const conflict = await prisma.category.findFirst({
+        where: { slug: data.slug, NOT: { id } },
+      });
+      if (conflict) {
+        return sendError(res, {
+          message: `A category with slug "${data.slug}" already exists.`,
+          statusCode: 409,
+        });
+      }
+    }
 
     const category = await prisma.category.update({
       where: { id },
-      data: req.body,
+      data,
     });
 
     return sendSuccess(res, {
@@ -194,9 +260,28 @@ export const deleteCategory = async (req, res, next) => {
  */
 export const createSubcategory = async (req, res, next) => {
   try {
-    const subcategory = await prisma.subcategory.create({
-      data: req.body,
-    });
+    const data = buildCatalogWriteData(req.body, { requireSlugFromName: true });
+    if (!data.slug || data.slug.length < 2) {
+      return sendError(res, {
+        message: 'A valid subcategory slug (at least 2 characters) is required.',
+        statusCode: 422,
+      });
+    }
+
+    const parent = await prisma.category.findUnique({ where: { id: data.categoryId } });
+    if (!parent) {
+      return sendError(res, { message: 'Parent category not found.', statusCode: 404 });
+    }
+
+    const existing = await prisma.subcategory.findUnique({ where: { slug: data.slug } });
+    if (existing) {
+      return sendError(res, {
+        message: `A subcategory with slug "${data.slug}" already exists.`,
+        statusCode: 409,
+      });
+    }
+
+    const subcategory = await prisma.subcategory.create({ data });
 
     return sendSuccess(res, {
       message: 'Subcategory created successfully.',
@@ -214,10 +299,23 @@ export const createSubcategory = async (req, res, next) => {
 export const updateSubcategory = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const data = buildCatalogWriteData(req.body);
+
+    if (data.slug) {
+      const conflict = await prisma.subcategory.findFirst({
+        where: { slug: data.slug, NOT: { id } },
+      });
+      if (conflict) {
+        return sendError(res, {
+          message: `A subcategory with slug "${data.slug}" already exists.`,
+          statusCode: 409,
+        });
+      }
+    }
 
     const subcategory = await prisma.subcategory.update({
       where: { id },
-      data: req.body,
+      data,
     });
 
     return sendSuccess(res, {

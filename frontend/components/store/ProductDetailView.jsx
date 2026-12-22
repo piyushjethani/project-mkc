@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import {
   Heart,
   Share2,
@@ -16,7 +16,16 @@ import {
 import { useCartStore } from '@/store/cartStore';
 import { useWishlistStore } from '@/store/wishlistStore';
 import { useCustomerStore } from '@/store/customerStore';
+import { useAuthStore } from '@/store/authStore';
 import { checkDeliveryPincode } from '@/services/product.service';
+import { getSettings } from '@/services/settings.service';
+import api from '@/services/api';
+import { formatINR, safeJsonForScript } from '@/lib/utils';
+import {
+  savePendingCartAction,
+  getPendingCartAction,
+  claimPendingCartAction,
+} from '@/lib/pendingCartAction';
 import { toast } from 'sonner';
 import SizeGuideModal from './SizeGuideModal';
 import ProductCard from './ProductCard';
@@ -26,17 +35,33 @@ import {
   ProductVariantControls,
 } from './product/VariantSelector';
 import ProductPriceBlock, { computeProductPricing } from './product/ProductPriceBlock';
+import ProductOfferStrips from './product/ProductOfferStrips';
 import ProductTabs from './product/ProductTabs';
 import ProductDetailsGrid from './product/ProductDetailsGrid';
 import ProductTrustBadges from './product/ProductTrustBadges';
 import MobileStickyBar from './product/MobileStickyBar';
 
 export default function ProductDetailView({ product }) {
-  const [selectedColor, setSelectedColor] = useState(
-    product.availableColors?.[0] || null
-  );
+  const initialColorObj =
+    product.availableColors?.find((c) => c.id === product.initialColorId) ||
+    product.availableColors?.find((c) =>
+      product.variants?.some((v) => v.colorId === c.id && (v.stock || 0) > 0)
+    ) ||
+    product.availableColors?.[0] ||
+    null;
+
+  const initialVariantForColor =
+    product.variants?.find((v) => v.colorId === initialColorObj?.id && (v.stock || 0) > 0) ||
+    product.variants?.find((v) => v.colorId === initialColorObj?.id) ||
+    product.variants?.[0] ||
+    null;
+
+  const [selectedColor, setSelectedColor] = useState(initialColorObj);
   const [selectedSize, setSelectedSize] = useState(
-    product.availableSizes?.[0] || null
+    () =>
+      product.availableSizes?.find((s) => s.id === initialVariantForColor?.sizeId) ||
+      product.availableSizes?.[0] ||
+      null
   );
   const [quantity, setQuantity] = useState(1);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -45,12 +70,36 @@ export default function ProductDetailView({ product }) {
   const [pincode, setPincode] = useState('');
   const [pincodeStatus, setPincodeStatus] = useState(null); // { serviceable, estimatedDays, message }
   const [isCheckingPincode, setIsCheckingPincode] = useState(false);
+  const [shippingSettings, setShippingSettings] = useState(null);
+  const [activeCoupons, setActiveCoupons] = useState([]);
+
+  useEffect(() => {
+    getSettings()
+      .then((s) => {
+        if (s) setShippingSettings(s);
+      })
+      .catch(() => {});
+
+    api
+      .get('/coupons/active')
+      .then((res) => {
+        const list = Array.isArray(res?.data) ? res.data : [];
+        setActiveCoupons(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  const productCouponCode = String(product.offerCouponCode || '').trim().toUpperCase();
+  const matchedActiveCoupon = productCouponCode
+    ? activeCoupons.find((c) => String(c.code || '').toUpperCase() === productCouponCode) || null
+    : activeCoupons[0] || null;
   const [isZoomed, setIsZoomed] = useState(false);
   const [zoomPos, setZoomPos] = useState({ x: 0, y: 0 });
   const [isVideoActive, setIsVideoActive] = useState(false);
   const [isZoomModalOpen, setIsZoomModalOpen] = useState(false);
 
   const router = useRouter();
+  const pathname = usePathname();
   const productVideo = product.videos?.[0] || null;
 
   const addItemToCart = useCartStore((state) => state.addItem);
@@ -58,6 +107,72 @@ export default function ProductDetailView({ product }) {
   const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
   const isInWishlist = useWishlistStore((state) => state.isInWishlist(product.id));
   const isCustomerAuthenticated = useCustomerStore((state) => state.isAuthenticated);
+  const customerInitialized = useCustomerStore((state) => state.initialized);
+  const isSupabaseAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const authInitialized = useAuthStore((state) => state.initialized);
+  const isUserSignedIn = isCustomerAuthenticated || isSupabaseAuthenticated;
+
+  // Restore saved color, size & quantity if returning from login for this product
+  useEffect(() => {
+    const pending = getPendingCartAction();
+    if (!pending) return;
+    if (pending.productId !== product.id && pending.productSlug !== product.slug) return;
+
+    if (pending.colorId) {
+      const matchedColor = product.availableColors?.find((c) => c.id === pending.colorId);
+      if (matchedColor) setSelectedColor(matchedColor);
+    }
+    if (pending.sizeId) {
+      const matchedSize = product.availableSizes?.find((s) => s.id === pending.sizeId);
+      if (matchedSize) setSelectedSize(matchedSize);
+    }
+    if (pending.quantity > 0) {
+      setQuantity(pending.quantity);
+    }
+  }, [product.id, product.slug, product.availableColors, product.availableSizes]);
+
+  // Automatically complete pending Add to Cart once user session is authenticated
+  useEffect(() => {
+    if (!isUserSignedIn) return;
+    if (!authInitialized && !customerInitialized) return;
+
+    const claimed = claimPendingCartAction(
+      (p) => p.productId === product.id || p.productSlug === product.slug
+    );
+    if (!claimed) return;
+
+    let active = true;
+    (async () => {
+      try {
+        const res = await addItemToCart({
+          productId: claimed.productId || product.id,
+          variantId: claimed.variantId,
+          quantity: claimed.quantity || 1,
+        });
+        if (!active || !res) return;
+        if (res.cappedToStock) {
+          toast.info('Product added to your cart (quantity adjusted to available stock).');
+        } else {
+          toast.success('Product added to your cart successfully.');
+        }
+      } catch (err) {
+        if (active) {
+          toast.error(err?.message || 'Unable to add the selected product to your cart.');
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [
+    isUserSignedIn,
+    authInitialized,
+    customerInitialized,
+    product.id,
+    product.slug,
+    addItemToCart,
+  ]);
 
   // Check if a color is completely out of stock across all its sizes
   const isColorOutOfStock = useCallback(
@@ -79,39 +194,91 @@ export default function ProductDetailView({ product }) {
     [product.variants]
   );
 
-  // Handle color change with smooth transition and size sync
+  // Active color-variant metadata (color-specific title, short description, slug, and sizes)
+  const activeColorMeta = useMemo(() => {
+    if (!selectedColor) return null;
+    return product.colorVariants?.find((cv) => cv.colorId === selectedColor.id) || null;
+  }, [product.colorVariants, selectedColor]);
+
+  const displayTitle = activeColorMeta?.title || product.name;
+  const displayShortDescription = activeColorMeta?.shortDescription || product.shortDescription;
+
+  const activeColorSizes = useMemo(() => {
+    if (activeColorMeta?.availableSizes?.length) return activeColorMeta.availableSizes;
+    if (!selectedColor) return product.availableSizes || [];
+    const colorSizeIds = new Set(
+      (product.variants || [])
+        .filter((v) => v.colorId === selectedColor.id)
+        .map((v) => v.sizeId)
+    );
+    return (product.availableSizes || []).filter((s) => colorSizeIds.has(s.id));
+  }, [activeColorMeta, selectedColor, product.variants, product.availableSizes]);
+
+  // Handle color change with smooth transition, URL update, size sync & stock clamping
   const handleSelectColor = (col) => {
     setSelectedColor(col);
     setActiveImageIndex(0);
     setIsVideoActive(false);
 
-    // If currently selected size is out of stock in new color, auto-select first available size
-    const currentSizeStock =
-      product.variants?.find((v) => v.colorId === col.id && v.sizeId === selectedSize?.id)
-        ?.stock || 0;
+    const nextColorMeta = product.colorVariants?.find((cv) => cv.colorId === col.id);
+    if (typeof window !== 'undefined' && nextColorMeta?.slug) {
+      const targetHref = nextColorMeta.slug.includes('?')
+        ? `/product/${nextColorMeta.slug}`
+        : `/product/${nextColorMeta.slug}`;
+      window.history.replaceState(null, '', targetHref);
+    }
 
-    if (currentSizeStock <= 0) {
-      const firstAvailableSize = product.availableSizes?.find((s) => {
-        const v = product.variants?.find(
-          (item) => item.colorId === col.id && item.sizeId === s.id
-        );
-        return (v?.stock || 0) > 0;
-      });
+    const colSizes =
+      nextColorMeta?.availableSizes ||
+      (product.availableSizes || []).filter((s) =>
+        product.variants?.some((item) => item.colorId === col.id && item.sizeId === s.id)
+      );
 
-      if (firstAvailableSize) {
-        setSelectedSize(firstAvailableSize);
-      }
+    const matchingCurrentSize = product.variants?.find(
+      (v) => v.colorId === col.id && v.sizeId === selectedSize?.id
+    );
+
+    if (matchingCurrentSize && matchingCurrentSize.stock > 0) {
+      setQuantity((prev) => Math.max(1, Math.min(prev, matchingCurrentSize.stock)));
+      return;
+    }
+
+    const firstAvailableSize = colSizes.find((s) => {
+      const v = product.variants?.find(
+        (item) => item.colorId === col.id && item.sizeId === s.id
+      );
+      return (v?.stock || 0) > 0;
+    });
+
+    const firstDefinedSize = colSizes[0];
+    const nextSize = firstAvailableSize || firstDefinedSize || null;
+    setSelectedSize(nextSize);
+    if (nextSize) {
+      const nextVariantStock =
+        product.variants?.find(
+          (v) => v.colorId === col.id && v.sizeId === nextSize.id
+        )?.stock || 1;
+      setQuantity((prev) => Math.max(1, Math.min(prev, nextVariantStock)));
     }
   };
 
-  // Filter gallery images by selected color (or show all images)
+  const handleSelectSize = (sizeObj) => {
+    setSelectedSize(sizeObj);
+    const nextStock =
+      product.variants?.find(
+        (v) => v.colorId === selectedColor?.id && v.sizeId === sizeObj.id
+      )?.stock || 1;
+    setQuantity((prev) => Math.max(1, Math.min(prev, nextStock)));
+  };
+
+  // Filter gallery images strictly by selected color (fallback only to untagged general photos, never another color)
   const displayImages = useMemo(() => {
     if (!product.images || product.images.length === 0) {
       return [
         {
           id: 'placeholder',
           url: 'https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=1200&h=1600&q=85',
-          altText: product.name,
+          altText: displayTitle,
         },
       ];
     }
@@ -120,9 +287,11 @@ export default function ProductDetailView({ product }) {
         (img) => img.colorId === selectedColor.id
       );
       if (colorImages.length > 0) return colorImages;
+      const generalImages = product.images.filter((img) => !img.colorId);
+      if (generalImages.length > 0) return generalImages;
     }
     return product.images;
-  }, [product.images, selectedColor]);
+  }, [product.images, selectedColor, displayTitle]);
 
   // Helper to get descriptive view label for gallery images
   const getViewLabel = (img, idx) => {
@@ -153,64 +322,121 @@ export default function ProductDetailView({ product }) {
     ? Number(currentVariant.priceOverride)
     : Number(product.basePrice);
 
-  const { finalPrice } = computeProductPricing(
+  const { finalPrice, percentOff } = computeProductPricing(
     effectivePrice,
     product.discountType,
     product.discountValue
   );
+  const showDiscountOnScreen = product.showDiscountOnScreen !== false;
 
   const buildSelectedCartItem = () => ({
     productId: product.id,
-    variantId: currentVariant.id,
-    name: product.name,
-    title: product.name,
-    slug: product.slug,
-    sku: currentVariant.sku,
-    color: selectedColor.name,
-    colorName: selectedColor.name,
-    size: selectedSize.name,
-    sizeName: selectedSize.name,
+    variantId: currentVariant?.id,
+    name: displayTitle,
+    title: displayTitle,
+    slug: activeColorMeta?.slug || product.slug,
+    sku: currentVariant?.sku || product.sku,
+    color: selectedColor?.name || '',
+    colorName: selectedColor?.name || '',
+    size: selectedSize?.name || '',
+    sizeName: selectedSize?.name || '',
     price: finalPrice,
     image: displayImages[0]?.url,
-    quantity,
+    quantity: stock > 0 ? Math.min(quantity, stock) : quantity,
   });
 
-  // Handle Add to Cart
-  const handleAddToCart = () => {
-    if (!currentVariant || isOutOfStock) {
-      toast.error('Please select an in-stock variant.');
-      return;
-    }
-
-    addItemToCart(buildSelectedCartItem());
-    toast.success(`Added ${product.name} in ${selectedColor.name} (${selectedSize.name}) to bag!`);
-    openCart();
+  const redirectUnauthenticatedToLogin = (targetReturnPath = pathname || `/product/${product.slug}`, targetRedirectParam = pathname || `/product/${product.slug}`) => {
+    savePendingCartAction({
+      productId: product.id,
+      variantId: currentVariant?.id,
+      productSlug: product.slug,
+      colorId: selectedColor?.id,
+      colorName: selectedColor?.name,
+      sizeId: selectedSize?.id,
+      sizeName: selectedSize?.name,
+      quantity,
+      name: product.name,
+      price: finalPrice,
+      image: displayImages[0]?.url,
+      sku: currentVariant?.sku || product.sku,
+      returnPath: targetReturnPath,
+    });
+    toast.info('Please login to add products to your cart.');
+    router.push(`/login?redirect=${encodeURIComponent(targetRedirectParam)}`);
   };
 
-  // Handle Book Order Now (redirects to /auth if not logged in)
-  const handleBookOrderNow = () => {
+  const validateVariantSelection = () => {
+    if (product.availableColors?.length > 0 && !selectedColor) {
+      toast.error('Please select a colour before adding to cart.');
+      return false;
+    }
+    if (activeColorSizes.length > 0 && !selectedSize) {
+      toast.error('Please select a size before adding to cart.');
+      return false;
+    }
     if (!currentVariant || isOutOfStock) {
-      toast.error('Please select an in-stock variant.');
+      toast.error('Please select an in-stock colour and size.');
+      return false;
+    }
+    return true;
+  };
+
+  // Handle Add to Cart (strictly authenticated; guest redirects to Login and preserves selection)
+  const handleAddToCart = async () => {
+    if (!validateVariantSelection()) return;
+
+    if (!isUserSignedIn) {
+      redirectUnauthenticatedToLogin();
       return;
     }
 
-    addItemToCart(buildSelectedCartItem());
-    if (!isCustomerAuthenticated) {
-      toast.info('Please sign in to your account to book your order.');
-      router.push('/auth?redirect=/checkout');
+    try {
+      const res = await addItemToCart(buildSelectedCartItem());
+      if (!res) return;
+      if (res.cappedToStock) {
+        toast.info('Product added to your cart (quantity adjusted to available stock).');
+      } else {
+        toast.success('Product added to your cart successfully.');
+      }
+      openCart();
+    } catch (err) {
+      if (err?.status === 401) {
+        redirectUnauthenticatedToLogin();
+        return;
+      }
+      toast.error(err?.message || 'Unable to add product to cart. Please try again.');
+    }
+  };
+
+  // Handle Book Order Now (redirects to /login if not logged in, adds after login)
+  const handleBookOrderNow = async () => {
+    if (!validateVariantSelection()) return;
+
+    if (!isUserSignedIn) {
+      redirectUnauthenticatedToLogin('/checkout', '/checkout');
       return;
     }
-    router.push('/checkout');
+
+    try {
+      await addItemToCart(buildSelectedCartItem());
+      router.push('/checkout');
+    } catch (err) {
+      if (err?.status === 401) {
+        redirectUnauthenticatedToLogin('/checkout', '/checkout');
+        return;
+      }
+      toast.error(err?.message || 'Unable to proceed to checkout. Please try again.');
+    }
   };
 
   // WhatsApp Enquiry Link
   const handleWhatsAppEnquiry = () => {
     const pageUrl = typeof window !== 'undefined' ? window.location.href : '';
-    const message = `Hello Muskan Collection! I am interested in *${product.name}* (SKU: ${
+    const message = `Hello Muskan Collection! I am interested in *${displayTitle}* (SKU: ${
       currentVariant?.sku || product.sku
     }).\nSelected Color: ${selectedColor?.name || 'Default'}\nSelected Size: ${
       selectedSize?.name || 'Default'
-    }\nPrice: ${formatINR(effectivePrice)}\nLink: ${pageUrl}`;
+    }\nPrice: ${formatINR(finalPrice)}\nLink: ${pageUrl}`;
 
     window.open(
       `https://wa.me/919829356967?text=${encodeURIComponent(message)}`,
@@ -260,7 +486,7 @@ export default function ProductDetailView({ product }) {
   };
 
   return (
-    <div className="bg-[var(--bg)] min-h-screen py-8 sm:py-12 pb-24 lg:pb-12">
+    <div className="bg-[var(--bg)] min-h-screen py-8 sm:py-12 pb-40 lg:pb-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb Navigation */}
         <nav className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] mb-6 overflow-x-auto whitespace-nowrap">
@@ -279,13 +505,13 @@ export default function ProductDetailView({ product }) {
               <ChevronRight className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
             </>
           )}
-          <span className="font-semibold text-[var(--text-primary)] truncate">{product.name}</span>
+          <span className="font-semibold text-[var(--text-primary)] truncate">{displayTitle}</span>
         </nav>
 
         {/* Main 2-Column Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start mb-16">
           {/* LEFT: Image Gallery (Thumbnail Strip + Main Large Image) */}
-          <div className="lg:col-span-7 flex flex-col gap-4 sticky top-28">
+          <div className="lg:col-span-7 flex flex-col gap-4 lg:sticky lg:top-28 min-w-0">
             <div className="flex flex-col-reverse sm:flex-row gap-4 relative">
               {/* Vertical Thumbnail Strip */}
               <div className="flex sm:flex-col gap-3 overflow-x-auto sm:overflow-y-auto sm:max-h-[620px] scrollbar-none py-1 sm:py-0">
@@ -310,6 +536,7 @@ export default function ProductDetailView({ product }) {
                         src={img.url}
                         alt={`${product.name} - ${label}`}
                         fill
+                        unoptimized={String(img.url || '').startsWith('/uploads')}
                         className="object-cover object-top"
                         sizes="80px"
                       />
@@ -337,6 +564,7 @@ export default function ProductDetailView({ product }) {
                         src={productVideo.thumbnail || displayImages[0]?.url}
                         alt={`${product.name} video thumbnail`}
                         fill
+                        unoptimized={String(productVideo.thumbnail || displayImages[0]?.url || '').startsWith('/uploads')}
                         className="object-cover object-top opacity-70 group-hover:opacity-55 transition-opacity"
                         sizes="80px"
                       />
@@ -376,6 +604,7 @@ export default function ProductDetailView({ product }) {
                     alt={product.name}
                     fill
                     priority
+                    unoptimized={String(displayImages[activeImageIndex]?.url || displayImages[0]?.url || '').startsWith('/uploads')}
                     className={`object-cover object-top transition-transform duration-200 ${
                       isZoomed ? 'scale-110 xl:scale-100' : 'scale-100'
                     }`}
@@ -443,9 +672,16 @@ export default function ProductDetailView({ product }) {
             {/* Brand, Action Row & Title */}
             <div>
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs uppercase tracking-[0.08em] text-[var(--text-label)] font-semibold bg-[var(--surface-raised)] px-3 py-1 rounded-full border border-[var(--border)]">
-                  Couture
-                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs uppercase tracking-[0.08em] text-[var(--text-label)] font-semibold bg-[var(--surface-raised)] px-3 py-1 rounded-full border border-[var(--border)]">
+                    Couture
+                  </span>
+                  {(currentVariant?.sku || product.sku) && (
+                    <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                      SKU: {currentVariant?.sku || product.sku}
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handleShare}
@@ -471,12 +707,12 @@ export default function ProductDetailView({ product }) {
               </div>
 
               <h1 className="font-serif text-[clamp(32px,3.2vw,42px)] font-semibold text-[var(--text-heading)] leading-tight">
-                {product.name}
+                {displayTitle}
               </h1>
 
-              {product.shortDescription && (
+              {displayShortDescription && (
                 <p className="text-[15px] text-[var(--text-body)] font-normal mt-2 leading-[1.7]">
-                  {product.shortDescription}
+                  {displayShortDescription}
                 </p>
               )}
             </div>
@@ -486,17 +722,18 @@ export default function ProductDetailView({ product }) {
               effectivePrice={effectivePrice}
               discountType={product.discountType}
               discountValue={product.discountValue}
+              showDiscountOnScreen={showDiscountOnScreen}
             />
 
             {/* Variant Swatches, Size Chips & Quantity Stepper */}
             <ProductVariantControls
               availableColors={product.availableColors}
-              availableSizes={product.availableSizes}
+              availableSizes={activeColorSizes}
               variants={product.variants}
               selectedColor={selectedColor}
               selectedSize={selectedSize}
               onSelectColor={handleSelectColor}
-              onSelectSize={setSelectedSize}
+              onSelectSize={handleSelectSize}
               onOpenSizeGuide={() => setIsSizeGuideOpen(true)}
               isColorOutOfStock={isColorOutOfStock}
               quantity={quantity}
@@ -524,6 +761,16 @@ export default function ProductDetailView({ product }) {
                 </button>
               </div>
 
+              {/* Ticket-Notched Coupon & Store Appointment Offer Strips */}
+              <ProductOfferStrips
+                showDiscountOnScreen={showDiscountOnScreen}
+                percentOff={percentOff}
+                activeCoupon={matchedActiveCoupon}
+                customOfferText={product.offerStripText || null}
+                customCouponCode={productCouponCode || null}
+                shopSettings={shippingSettings}
+              />
+
               <button
                 onClick={handleWhatsAppEnquiry}
                 className="w-full py-3.5 rounded-lg bg-[#1F8B4C] hover:bg-[#19753F] text-white text-[13px] font-semibold uppercase tracking-[0.1em] transition-colors flex items-center justify-center gap-2"
@@ -548,7 +795,13 @@ export default function ProductDetailView({ product }) {
               <div className="flex items-center justify-between text-xs uppercase tracking-[0.08em] font-semibold text-[var(--text-label)]">
                 <span>Check Delivery</span>
                 <span className="text-xs font-medium normal-case tracking-normal text-[var(--success-text)]">
-                  Free shipping over ₹25,000
+                  {product.freeDelivery || product.applyDeliveryCharge === false
+                    ? 'Free delivery on this product'
+                    : shippingSettings?.freeShippingEnabled && Number(shippingSettings?.freeShippingThreshold) > 0
+                    ? `Free delivery over ${formatINR(shippingSettings.freeShippingThreshold)}`
+                    : shippingSettings
+                    ? `Delivery charge: ${formatINR(shippingSettings.defaultDeliveryCharge ?? 0)}`
+                    : 'Pan-India delivery'}
                 </span>
               </div>
               <form onSubmit={handlePincodeCheck} className="flex gap-2">
@@ -558,7 +811,7 @@ export default function ProductDetailView({ product }) {
                   value={pincode}
                   onChange={(e) => setPincode(e.target.value)}
                   placeholder="Enter 6-digit PIN code"
-                  className="flex-1 px-3.5 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[15px] text-[var(--text-body)] placeholder:text-[var(--text-muted)] focus:border-[var(--gold)] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] flex-1 px-3.5 py-2.5 rounded-lg text-[15px]"
                 />
                 <button
                   type="submit"
@@ -609,9 +862,9 @@ export default function ProductDetailView({ product }) {
                 Coordinating heirlooms from our atelier
               </p>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
               {product.relatedProducts.map((rel) => (
-                <ProductCard key={rel.id} product={rel} />
+                <ProductCard key={rel.listingKey || rel.id} product={rel} />
               ))}
             </div>
           </div>
@@ -633,7 +886,7 @@ export default function ProductDetailView({ product }) {
         images={displayImages}
         activeImageIndex={activeImageIndex}
         setActiveImageIndex={setActiveImageIndex}
-        productName={product.name}
+        productName={displayTitle}
         colorName={selectedColor?.name || ''}
       />
 
@@ -647,12 +900,12 @@ export default function ProductDetailView({ product }) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
+          __html: safeJsonForScript({
             '@context': 'https://schema.org/',
             '@type': 'Product',
-            name: product.name,
+            name: displayTitle,
             image: displayImages.map((img) => img.url),
-            description: product.shortDescription || product.description,
+            description: displayShortDescription || product.description,
             sku: product.sku,
             brand: {
               '@type': 'Brand',

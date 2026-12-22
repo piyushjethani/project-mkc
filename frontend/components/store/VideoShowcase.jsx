@@ -13,7 +13,7 @@ export default function VideoShowcase({ videos = [] }) {
 
   return (
     <>
-      <section className="py-[clamp(56px,9vw,112px)] px-4 sm:px-8 lg:px-14 bg-[var(--bg2)] border-t border-[var(--line)] transition-colors duration-300">
+      <section className="py-[clamp(56px,9vw,112px)] px-4 sm:px-8 lg:px-14 bg-[#ffffff] border-t border-[var(--line)] transition-colors duration-300">
         <div className="max-w-7xl mx-auto">
           {/* Centered Heading */}
           <div className="text-center rv">
@@ -60,7 +60,7 @@ export default function VideoShowcase({ videos = [] }) {
 
                 {/* Minimalist Frosted Play Trigger */}
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="w-12 h-12 rounded-full bg-[#ffffff]/90 group-hover:bg-[#111111] text-[#111111] group-hover:text-[#ffffff] border border-[#ffffff] flex items-center justify-center transition-all duration-300 group-hover:scale-110">
+                  <div className="w-12 h-12 rounded-full bg-[#ffffff]/90 dark:bg-[#161413]/90 group-hover:bg-[#111111] dark:group-hover:bg-[#D4AF37] text-[#111111] dark:text-[#F5F1EA] group-hover:text-[#ffffff] dark:group-hover:text-[#111111] border border-[#ffffff] dark:border-[#D4AF37]/75 flex items-center justify-center transition-all duration-300 group-hover:scale-110">
                     <Play className="w-4 h-4 fill-current ml-0.5" />
                   </div>
                 </div>

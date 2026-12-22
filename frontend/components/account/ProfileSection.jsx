@@ -73,8 +73,8 @@ export default function ProfileSection({ customer, onCustomerUpdated }) {
       errors.name = 'Full name must be at least 2 characters.';
     }
     const cleanPhone = String(form.phone || '').replace(/\D/g, '');
-    if (!/^\d{10}$/.test(cleanPhone)) {
-      errors.phone = 'Enter a valid 10-digit mobile number.';
+    if (cleanPhone && !/^[6-9]\d{9}$/.test(cleanPhone)) {
+      errors.phone = 'Enter a valid 10-digit mobile number starting with 6-9.';
     }
     if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       errors.email = 'Enter a valid email address.';
@@ -297,7 +297,7 @@ export default function ProfileSection({ customer, onCustomerUpdated }) {
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                   placeholder="Enter your full name"
                 />
                 {formErrors.name && (
@@ -313,7 +313,7 @@ export default function ProfileSection({ customer, onCustomerUpdated }) {
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                   placeholder="you@example.com"
                 />
                 {formErrors.email && (
@@ -325,8 +325,8 @@ export default function ProfileSection({ customer, onCustomerUpdated }) {
                 <label className="block text-xs uppercase tracking-[0.12em] text-[var(--mute)] mb-1.5">
                   Mobile Number (10 digits) *
                 </label>
-                <div className="flex">
-                  <span className="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-[var(--line)] bg-[var(--bg2)] text-xs text-[var(--mute)]">
+                <div className="mc-input-group !rounded-lg">
+                  <span className="mc-input-group-prefix">
                     +91
                   </span>
                   <input
@@ -336,7 +336,7 @@ export default function ProfileSection({ customer, onCustomerUpdated }) {
                     onChange={(e) =>
                       setForm({ ...form, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })
                     }
-                    className="w-full rounded-r-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+                    className="mc-grouped-input px-3.5 py-2.5 text-sm placeholder:text-[#475569]"
                     placeholder="9876543210"
                   />
                 </div>
@@ -352,7 +352,7 @@ export default function ProfileSection({ customer, onCustomerUpdated }) {
                 <select
                   value={form.gender}
                   onChange={(e) => setForm({ ...form, gender: e.target.value })}
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                 >
                   {GENDER_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -436,7 +436,7 @@ export default function ProfileSection({ customer, onCustomerUpdated }) {
                     type={showPwFields ? 'text' : 'password'}
                     value={pwForm.currentPassword}
                     onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 pr-10 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 pr-10 text-sm"
                     placeholder="Current password"
                   />
                   <button
@@ -457,7 +457,7 @@ export default function ProfileSection({ customer, onCustomerUpdated }) {
                   type={showPwFields ? 'text' : 'password'}
                   value={pwForm.newPassword}
                   onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                   placeholder="Min. 6 characters"
                 />
               </div>
@@ -470,7 +470,7 @@ export default function ProfileSection({ customer, onCustomerUpdated }) {
                   type={showPwFields ? 'text' : 'password'}
                   value={pwForm.confirmPassword}
                   onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                   placeholder="Re-enter password"
                 />
               </div>

@@ -31,7 +31,7 @@ export default function WishlistSection() {
     hydrateWishlist();
   }, [hydrateWishlist]);
 
-  const handleMoveToCart = (item) => {
+  const handleMoveToCart = async (item) => {
     const stockCount =
       typeof item.totalStock === 'number'
         ? item.totalStock
@@ -55,24 +55,29 @@ export default function WishlistSection() {
     const image = resolveMediaUrl(item.primaryImage || item.images?.[0]?.url || item.image);
     const price = item.price || variant.priceOverride || item.basePrice || 0;
 
-    addItemToCart({
-      productId: item.productId || item.id,
-      variantId: variant.id,
-      name: item.name,
-      title: item.name,
-      sku: variant.sku || item.sku,
-      color: variant.colorName || variant.color?.name || 'Classic',
-      colorName: variant.colorName || variant.color?.name || 'Classic',
-      size: variant.sizeName || variant.size?.name || 'Free Size',
-      sizeName: variant.sizeName || variant.size?.name || 'Free Size',
-      price: Number(price),
-      image,
-      quantity: 1,
-    });
+    try {
+      const res = await addItemToCart({
+        productId: item.productId || item.id,
+        variantId: variant.id,
+        name: item.name,
+        title: item.name,
+        sku: variant.sku || item.sku,
+        color: variant.colorName || variant.color?.name || 'Classic',
+        colorName: variant.colorName || variant.color?.name || 'Classic',
+        size: variant.sizeName || variant.size?.name || 'Free Size',
+        sizeName: variant.sizeName || variant.size?.name || 'Free Size',
+        price: Number(price),
+        image,
+        quantity: 1,
+      });
 
-    removeItem(item.id);
-    toast.success(`Moved ${item.name} to your shopping bag.`);
-    openCart();
+      if (!res) return;
+      removeItem(item.id);
+      toast.success('Product added to your cart successfully.');
+      openCart();
+    } catch (err) {
+      toast.error(err?.message || 'Unable to move item to your shopping bag.');
+    }
   };
 
   const handleRemove = (item) => {

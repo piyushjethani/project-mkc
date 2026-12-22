@@ -11,8 +11,9 @@ import { toast } from 'sonner';
 function AuthContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectParam = searchParams.get('redirect') || '/account';
-  const safeRedirect = redirectParam.startsWith('/') ? redirectParam : '/account';
+  const redirectParam = searchParams.get('redirect') || '/';
+  const safeRedirect =
+    redirectParam.startsWith('/') && !redirectParam.startsWith('/admin') ? redirectParam : '/';
 
   const isAuthenticated = useCustomerStore((state) => state.isAuthenticated);
   const initialized = useCustomerStore((state) => state.initialized);
@@ -57,7 +58,7 @@ function AuthContent() {
       setCustomerSession(res.customer);
       hydrateSession();
       toast.success(`Welcome back, ${res.customer?.name || 'Patron'}!`);
-      router.push(safeRedirect);
+      router.replace(safeRedirect);
     } catch (err) {
       const msg = err.message || 'Invalid credentials. Please try again.';
       setErrorMsg(msg);
@@ -94,7 +95,7 @@ function AuthContent() {
       setCustomerSession(res.customer);
       hydrateSession();
       toast.success('Account created! Continuing...');
-      router.push(safeRedirect);
+      router.replace(safeRedirect);
     } catch (err) {
       const msg = err.message || 'Could not create account. Please try again.';
       setErrorMsg(msg);
@@ -180,7 +181,7 @@ function AuthContent() {
                   onChange={(e) => setIdentifier(e.target.value)}
                   placeholder="+91 Mobile number or email"
                   aria-label="Mobile number or email"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--ink)]/55 bg-transparent text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl w-full px-3.5 py-2.5 text-sm"
                 />
               </div>
 
@@ -192,7 +193,7 @@ function AuthContent() {
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="Password"
                   aria-label="Password"
-                  className="w-full pl-3.5 pr-10 py-2.5 text-sm border border-[var(--ink)]/55 bg-transparent text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl w-full pl-3.5 pr-10 py-2.5 text-sm"
                 />
                 <button
                   type="button"
@@ -212,6 +213,15 @@ function AuthContent() {
                 {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>Log in</span>
               </button>
+
+              <div className="flex items-center justify-between pt-2 text-xs text-[var(--mute)]">
+                <Link href="/forgot-password" className="hover:text-[var(--ink)] underline underline-offset-4">
+                  Forgot Password?
+                </Link>
+                <Link href="/login" className="hover:text-[var(--ink)] underline underline-offset-4">
+                  Use Email Login
+                </Link>
+              </div>
             </form>
           ) : (
             <form onSubmit={handleRegisterSubmit} className="space-y-4">
@@ -223,7 +233,7 @@ function AuthContent() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ananya Sharma"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--ink)]/55 bg-transparent text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl w-full px-3.5 py-2.5 text-sm"
                 />
               </div>
 
@@ -238,7 +248,7 @@ function AuthContent() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
                   placeholder="+91 9890146340"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--ink)]/55 bg-transparent text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl w-full px-3.5 py-2.5 text-sm"
                 />
               </div>
 
@@ -251,7 +261,7 @@ function AuthContent() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="ananya@example.com"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--ink)]/55 bg-transparent text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl w-full px-3.5 py-2.5 text-sm"
                 />
               </div>
 
@@ -267,7 +277,7 @@ function AuthContent() {
                     value={registerPassword}
                     onChange={(e) => setRegisterPassword(e.target.value)}
                     placeholder="Create password"
-                    className="w-full pl-3.5 pr-10 py-2.5 text-sm border border-[var(--ink)]/55 bg-transparent text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] rounded-xl w-full pl-3.5 pr-10 py-2.5 text-sm"
                   />
                   <button
                     type="button"

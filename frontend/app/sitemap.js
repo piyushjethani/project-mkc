@@ -12,12 +12,12 @@ export default async function sitemap() {
     '/sale',
     '/festival',
     '/videos',
+    '/blogs',
     '/contact',
     '/about',
     '/track-order',
     '/privacy-policy',
     '/terms',
-    '/return-policy',
     '/shipping-policy',
   ].map((route) => ({
     url: `${siteUrl}${route}`,
@@ -29,18 +29,20 @@ export default async function sitemap() {
   let dynamicRoutes = [];
 
   try {
-    const [productsRes, categoriesRes, festivalsRes, occasionsRes] = await Promise.all([
+    const [productsRes, categoriesRes, festivalsRes, occasionsRes, blogsRes] = await Promise.all([
       fetch(`${apiUrl}/products?limit=100`, { cache: 'no-store' }),
       fetch(`${apiUrl}/categories`, { cache: 'no-store' }),
       fetch(`${apiUrl}/festivals`, { cache: 'no-store' }),
       fetch(`${apiUrl}/occasions`, { cache: 'no-store' }),
+      fetch(`${apiUrl}/blogs?limit=100`, { cache: 'no-store' }),
     ]);
 
-    const [productsData, categoriesData, festivalsData, occasionsData] = await Promise.all([
+    const [productsData, categoriesData, festivalsData, occasionsData, blogsData] = await Promise.all([
       productsRes.json(),
       categoriesRes.json(),
       festivalsRes.json(),
       occasionsRes.json(),
+      blogsRes.json().catch(() => ({ data: { blogs: [] } })),
     ]);
 
     const productUrls = (productsData?.data?.products || productsData?.data || []).map((p) => ({
@@ -71,7 +73,15 @@ export default async function sitemap() {
       priority: 0.7,
     }));
 
-    dynamicRoutes = [...productUrls, ...categoryUrls, ...festivalUrls, ...occasionUrls];
+    // Published blogs only (GET /api/blogs returns strictly published posts)
+    const blogUrls = (blogsData?.data?.blogs || []).map((b) => ({
+      url: `${siteUrl}/blogs/${b.slug}`,
+      lastModified: b.updatedAt || b.publishedAt || new Date().toISOString(),
+      changeFrequency: 'weekly',
+      priority: 0.8,
+    }));
+
+    dynamicRoutes = [...productUrls, ...categoryUrls, ...festivalUrls, ...occasionUrls, ...blogUrls];
   } catch (err) {
     console.warn('[Sitemap] Dynamic fetch failed, falling back to static routes:', err.message);
   }

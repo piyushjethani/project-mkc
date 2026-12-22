@@ -13,8 +13,8 @@ export default async function CollectionsPage({ searchParams }) {
   const query = new URLSearchParams(searchParams).toString();
 
   const [productsRes, facetsRes] = await Promise.all([
-    fetch(`${apiUrl}/products?${query}`),
-    fetch(`${apiUrl}/products/facets`),
+    fetch(`${apiUrl}/products?${query}`, { cache: 'no-store' }),
+    fetch(`${apiUrl}/products/facets`, { cache: 'no-store' }),
   ]);
 
   const productsData = await productsRes.json();

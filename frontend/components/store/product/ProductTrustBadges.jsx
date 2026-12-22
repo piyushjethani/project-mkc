@@ -10,11 +10,11 @@ const BADGES = [
 
 export default function ProductTrustBadges() {
   return (
-    <div className="grid grid-cols-3 gap-2.5 pt-4 border-t border-[var(--border)]">
+    <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2 sm:gap-2.5 pt-4 border-t border-[var(--border)]">
       {BADGES.map(({ icon: Icon, label }) => (
         <div
           key={label}
-          className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex flex-col items-center justify-center text-center gap-2"
+          className="p-2.5 sm:p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex flex-row min-[380px]:flex-col items-center justify-center text-center gap-2"
         >
           <Icon className="w-5 h-5 text-[var(--gold-text)] stroke-[1.6]" />
           <span className="text-[13px] font-medium text-[var(--text-secondary)] leading-tight">

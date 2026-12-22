@@ -237,7 +237,7 @@ Media management integrates with Cloudinary using **Signed Direct Client Uploads
 
 Configured Cloudinary Credentials:
 - **Cloud Name:** `muskancollection`
-- **API Key:** `597181925269528`
+- **API Key:** *(configured in `backend/.env`)*
 - **API Secret:** Configured in `backend/.env`
 
 ---
@@ -292,7 +292,7 @@ npm test
 | `JWT_EXPIRES_IN` | Token expiration duration | `7d` |
 | `FRONTEND_URL` | Allowed CORS origin | `http://localhost:3000` |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary account cloud name | `muskancollection` |
-| `CLOUDINARY_API_KEY` | Cloudinary API key | `597181925269528` |
+| `CLOUDINARY_API_KEY` | Cloudinary API key | *(configured in `backend/.env`)* |
 | `CLOUDINARY_API_SECRET` | Cloudinary API secret | *(secret)* |
 | `EMAIL_HOST` | SMTP server host | `smtp.gmail.com` |
 | `EMAIL_PORT` | SMTP server port | `587` |

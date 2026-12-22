@@ -11,8 +11,8 @@ export default {
     extend: {
       colors: {
         // Muskan Collection Luxury Palette mapped across semantic tokens
-        blush: '#F8F7F5',         // Soft off-white (--bg2)
-        'rose-light': '#E8E5DF',  // Subtle neutral hairline (--line)
+        blush: '#FFFFFF',         // Pure white (--bg2)
+        'rose-light': '#E5E7EB',  // Subtle neutral hairline (--line)
         'rose-gold': '#B89B65',   // Muted champagne gold (--gold)
         'deep-rose': '#6B665F',   // Muted charcoal label (--mute)
         burgundy: '#111111',      // Deep black primary action (--btn)
@@ -30,7 +30,7 @@ export default {
         surface: 'var(--surface)',
         'surface-raised': 'var(--surface-raised)',
         'surface-hover': 'var(--surface-hover)',
-        parchment: '#FAF7F2',
+        parchment: '#FFFFFF',
         stone: {
           line: 'var(--border)',
           mute: 'var(--text-muted)',
@@ -56,7 +56,7 @@ export default {
           hover: '#222222',
         },
         secondary: {
-          DEFAULT: '#F8F7F5',
+          DEFAULT: '#FFFFFF',
           foreground: '#222222',
         },
         accent: {
@@ -64,7 +64,7 @@ export default {
           foreground: '#111111',
         },
         muted: {
-          DEFAULT: '#F8F7F5',
+          DEFAULT: '#FFFFFF',
           foreground: '#6B665F',
         },
       },

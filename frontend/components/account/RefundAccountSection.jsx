@@ -167,7 +167,7 @@ export default function RefundAccountSection() {
         </div>
 
         {/* Compliance & Security Banner */}
-        <div className="rounded-xl border border-[#B69A69]/35 bg-[#FAF8F5] dark:bg-[var(--bg2)] p-4 flex items-start gap-3">
+        <div className="rounded-xl border border-[#B69A69]/35 bg-[#FFFFFF] dark:bg-[var(--bg2)] p-4 flex items-start gap-3">
           <ShieldCheck className="w-5 h-5 text-[#B69A69] shrink-0 mt-0.5" />
           <div className="text-xs text-[var(--ink)]/90 leading-relaxed space-y-1">
             <p className="font-medium">
@@ -279,7 +279,7 @@ export default function RefundAccountSection() {
                   value={upiId}
                   onChange={(e) => setUpiId(e.target.value)}
                   placeholder="yourname@okicici"
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                 />
                 {errors.upiId && <p className="text-xs text-rose-600">{errors.upiId}</p>}
               </div>
@@ -296,7 +296,7 @@ export default function RefundAccountSection() {
                       setBankForm({ ...bankForm, accountHolderName: e.target.value })
                     }
                     placeholder="Exact name as per bank passbook"
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                   />
                   {errors.accountHolderName && (
                     <p className="text-xs text-rose-600 mt-1">{errors.accountHolderName}</p>
@@ -318,7 +318,7 @@ export default function RefundAccountSection() {
                       })
                     }
                     placeholder="Enter 9–18 digit account number"
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                   />
                   {errors.accountNumber && (
                     <p className="text-xs text-rose-600 mt-1">{errors.accountNumber}</p>
@@ -340,7 +340,7 @@ export default function RefundAccountSection() {
                       })
                     }
                     placeholder="Re-enter account number"
-                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm"
                   />
                   {errors.confirmAccountNumber && (
                     <p className="text-xs text-rose-600 mt-1">{errors.confirmAccountNumber}</p>
@@ -358,7 +358,7 @@ export default function RefundAccountSection() {
                       value={bankForm.ifscCode}
                       onChange={(e) => handleIfscChange(e.target.value)}
                       placeholder="e.g. HDFC0001234"
-                      className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] px-3.5 py-2.5 text-sm uppercase text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg px-3.5 py-2.5 text-sm uppercase"
                     />
                     {lookingUpIfsc && (
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--mute)] absolute right-3 top-1/2 -translate-y-1/2" />
@@ -380,7 +380,7 @@ export default function RefundAccountSection() {
                       value={bankForm.bankName}
                       onChange={(e) => setBankForm({ ...bankForm, bankName: e.target.value })}
                       placeholder="Auto-detected from IFSC"
-                      className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg2)] pl-10 pr-3.5 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
+ className="bg-[#FFFFFF] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-black/20 transition-colors border border-[#000000] focus:border-[#000000] w-full rounded-lg pl-10 pr-3.5 py-2.5 text-sm"
                     />
                   </div>
                 </div>

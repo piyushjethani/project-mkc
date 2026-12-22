@@ -39,12 +39,15 @@ export function GalleryColorVariantCards({
             <button
               key={col.id}
               type="button"
+              disabled={isOOS}
               onClick={() => onSelectColor(col)}
               aria-pressed={isSelected}
               className={`p-2.5 rounded-xl text-left flex items-center gap-2.5 transition-all duration-200 ${
-                isSelected
-                  ? 'border-[1.5px] border-[var(--gold)] bg-[var(--surface-raised)] shadow-sm'
-                  : 'border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-raised)] hover:border-[var(--text-secondary)]'
+                isOOS
+                  ? 'border border-[var(--border)] bg-[var(--surface)] opacity-55 cursor-not-allowed'
+                  : isSelected
+                    ? 'border-[1.5px] border-[var(--gold)] bg-[var(--surface-raised)] shadow-sm'
+                    : 'border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-raised)] hover:border-[var(--text-secondary)]'
               }`}
             >
               {colorSampleImg ? (
@@ -53,6 +56,7 @@ export function GalleryColorVariantCards({
                     src={colorSampleImg}
                     alt={col.name}
                     fill
+                    unoptimized={String(colorSampleImg || '').startsWith('/uploads')}
                     className="object-cover object-top"
                     sizes="36px"
                   />
@@ -136,12 +140,15 @@ export function ProductVariantControls({
                 <button
                   key={col.id}
                   type="button"
+                  disabled={isOOS}
                   onClick={() => onSelectColor(col)}
                   aria-pressed={isSelected}
                   className={`group relative flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all duration-200 ${
-                    isSelected
-                      ? 'border-[1.5px] border-[var(--gold)] bg-[var(--surface-raised)] shadow-sm'
-                      : 'border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-raised)] hover:border-[var(--text-secondary)]'
+                    isOOS
+                      ? 'border border-[var(--border)] bg-[var(--surface)] opacity-55 cursor-not-allowed'
+                      : isSelected
+                        ? 'border-[1.5px] border-[var(--gold)] bg-[var(--surface-raised)] shadow-sm'
+                        : 'border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-raised)] hover:border-[var(--text-secondary)]'
                   }`}
                   title={`${col.name}${isOOS ? ' (Out of stock)' : ''}`}
                 >
@@ -269,7 +276,7 @@ export function ProductVariantControls({
           </span>
         ) : (
           <span className="text-xs font-semibold bg-[var(--success-bg)] text-[var(--success-text)] px-3.5 py-1.5 rounded-full">
-            ✓ In Stock
+            ✓ In Stock ({stock} left)
           </span>
         )}
       </div>

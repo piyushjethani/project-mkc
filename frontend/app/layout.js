@@ -1,5 +1,6 @@
 import './globals.css';
 import { Toaster } from 'sonner';
+import AuthSessionProvider from '@/components/auth/AuthSessionProvider';
 
 export const metadata = {
   title: 'MUSKAN COLLECTION | Premium Ethnic & Western Wear',
@@ -41,6 +42,7 @@ export default function RootLayout({ children }) {
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="font-sans font-normal text-[15px] leading-[1.7] min-h-screen bg-[var(--bg)] text-[var(--text-body)] antialiased transition-colors duration-300">
+        <AuthSessionProvider />
         {children}
         <Toaster position="top-right" richColors />
       </body>

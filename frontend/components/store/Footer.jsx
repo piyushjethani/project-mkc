@@ -20,6 +20,8 @@ export default function Footer({ settings }) {
 
   const shopName = settings?.shopName || 'Muskan Collection';
   const founderName = settings?.founderName || 'Piyush Jethani';
+  const coFounderName = String(settings?.coFounderName || '').trim();
+  const shouldShowCoFounder = settings?.showCoFounder === true && coFounderName.length > 0;
   const tagline = settings?.tagline || 'Elegance in Every Thread';
   const phone = settings?.phone || '+91 9216456967';
   const whatsappClean = (settings?.whatsappNumber || '919829356967').replace(/\D/g, '');
@@ -63,7 +65,7 @@ export default function Footer({ settings }) {
                     onChange={(e) => setNewsletterEmail(e.target.value)}
                     placeholder="Your email"
                     aria-label="Email address"
-                    className="flex-1 bg-transparent border-0 py-2.5 text-[15px] text-[#FFFFFF] placeholder:text-[#A9A195] focus:outline-none"
+                    className="bg-[#000000] focus:bg-[#000000] text-[#F5F1EA] placeholder:text-[#A9A195] focus:outline-none focus:ring-0 transition-colors border-0 rounded-none flex-1 min-w-0 px-3 py-2.5 text-[15px]"
                   />
                   <button
                     type="submit"
@@ -78,10 +80,18 @@ export default function Footer({ settings }) {
                 <p className="font-serif italic text-lg text-[#FFFFFF]">
                   &ldquo;{tagline}&rdquo;
                 </p>
-                <p className="text-xs text-[#D6CFC4] leading-[1.6]">
-                  {shopName} · Handcrafted Indian Ethnic &amp; Bridal Couture Since 2002 · Founder:{' '}
-                  <span className="text-[#FFFFFF] font-medium">{founderName}</span>
-                </p>
+                <div className="flex flex-col gap-1 text-xs text-[#D6CFC4] leading-[1.6]">
+                  <p>{shopName} · Handcrafted Indian Ethnic &amp; Bridal Couture Since 2002</p>
+                  <p>
+                    Founder: <span className="text-[#FFFFFF] font-medium">{founderName}</span>
+                  </p>
+                  {shouldShowCoFounder && (
+                    <p>
+                      Co-Founder:{' '}
+                      <span className="text-[#FFFFFF] font-medium">{coFounderName}</span>
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Social Icons */}
@@ -149,6 +159,11 @@ export default function Footer({ settings }) {
                   </Link>
                 </li>
                 <li>
+                  <Link href="/blogs" className="block py-1 hover:text-[#E6C766] hover:underline transition-colors">
+                    Fashion Journal &amp; Blogs
+                  </Link>
+                </li>
+                <li>
                   <Link href="/about" className="block py-1 hover:text-[#E6C766] hover:underline transition-colors">
                     About Us
                   </Link>
@@ -171,18 +186,13 @@ export default function Footer({ settings }) {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/admin/login" className="block py-1 hover:text-[#E6C766] hover:underline transition-colors">
-                    Admin Portal
+                  <Link href="/account" className="block py-1 hover:text-[#E6C766] hover:underline transition-colors">
+                    My Profile
                   </Link>
                 </li>
                 <li>
                   <Link href="/shipping-policy" className="block py-1 hover:text-[#E6C766] hover:underline transition-colors">
                     Shipping Policy
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/return-policy" className="block py-1 hover:text-[#E6C766] hover:underline transition-colors">
-                    Returns &amp; Exchange
                   </Link>
                 </li>
                 <li>

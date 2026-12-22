@@ -5,7 +5,7 @@ import {
   updateAdminReview,
   deleteAdminReview,
 } from '../controllers/review.controller.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -14,7 +14,7 @@ router.post('/', createReview);
 
 // Admin Protected Reviews Routes
 export const adminReviewRouter = Router();
-adminReviewRouter.use(requireAuth);
+adminReviewRouter.use(requireAuth, requireAdmin);
 
 adminReviewRouter.get('/', getAdminReviews);
 adminReviewRouter.patch('/:id', updateAdminReview);

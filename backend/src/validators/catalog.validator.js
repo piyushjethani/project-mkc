@@ -1,29 +1,61 @@
 import { z } from 'zod';
 
+const slugifyInput = (val) => {
+  if (val === undefined || val === null) return undefined;
+  const trimmed = String(val).trim();
+  if (!trimmed) return '';
+  const cleaned = trimmed
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/(^-|-$)+/g, '');
+  // Preserve invalid sentinel when non-blank input had no valid alphanumeric characters
+  return cleaned || '__invalid_slug__';
+};
+
+const optionalNormalizedSlug = z.preprocess(
+  slugifyInput,
+  z
+    .string()
+    .refine((v) => v === '' || (v !== '__invalid_slug__' && v.length >= 2 && /^[a-z0-9-]+$/.test(v)), {
+      message: 'Slug must be at least 2 lowercase alphanumeric characters or hyphens',
+    })
+    .optional()
+);
+
 // Category schemas
 export const createCategorySchema = {
   body: z.object({
-    name: z.string().min(2, 'Category name must be at least 2 characters').trim(),
-    slug: z.string().min(2, 'Slug is required').regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens').trim(),
+    name: z.string().trim().min(2, 'Category name must be at least 2 characters').max(120),
+    slug: optionalNormalizedSlug,
     description: z.string().nullable().optional(),
     image: z.string().nullable().optional(),
-    displayOrder: z.number().int().default(0).optional(),
+    imageUrl: z.string().nullable().optional(),
+    displayOrder: z.coerce.number().int().min(0).default(0).optional(),
     isActive: z.boolean().default(true).optional(),
     hsnCode: z.string().max(32).trim().optional(),
-    gstRate: z.number().min(0).max(28).optional(),
+    gstRate: z.coerce.number().min(0).max(28).optional(),
   }),
 };
 
 export const updateCategorySchema = {
   body: z.object({
-    name: z.string().min(2).trim().optional(),
-    slug: z.string().min(2).regex(/^[a-z0-9-]+$/).trim().optional(),
+    name: z.string().trim().min(2, 'Category name must be at least 2 characters').max(120).optional(),
+    slug: z.preprocess(
+      slugifyInput,
+      z
+        .string()
+        .min(2, 'Slug must be at least 2 characters')
+        .regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens')
+        .optional()
+    ),
     description: z.string().nullable().optional(),
     image: z.string().nullable().optional(),
-    displayOrder: z.number().int().optional(),
+    imageUrl: z.string().nullable().optional(),
+    displayOrder: z.coerce.number().int().min(0).optional(),
     isActive: z.boolean().optional(),
     hsnCode: z.string().max(32).trim().optional(),
-    gstRate: z.number().min(0).max(28).optional(),
+    gstRate: z.coerce.number().min(0).max(28).optional(),
   }),
 };
 
@@ -31,11 +63,12 @@ export const updateCategorySchema = {
 export const createSubcategorySchema = {
   body: z.object({
     categoryId: z.string().min(1, 'Category ID is required'),
-    name: z.string().min(2, 'Subcategory name must be at least 2 characters').trim(),
-    slug: z.string().min(2, 'Slug is required').regex(/^[a-z0-9-]+$/).trim(),
+    name: z.string().trim().min(2, 'Subcategory name must be at least 2 characters').max(120),
+    slug: optionalNormalizedSlug,
     description: z.string().nullable().optional(),
     image: z.string().nullable().optional(),
-    displayOrder: z.number().int().default(0).optional(),
+    imageUrl: z.string().nullable().optional(),
+    displayOrder: z.coerce.number().int().min(0).default(0).optional(),
     isActive: z.boolean().default(true).optional(),
   }),
 };
@@ -43,11 +76,19 @@ export const createSubcategorySchema = {
 export const updateSubcategorySchema = {
   body: z.object({
     categoryId: z.string().min(1).optional(),
-    name: z.string().min(2).trim().optional(),
-    slug: z.string().min(2).regex(/^[a-z0-9-]+$/).trim().optional(),
+    name: z.string().trim().min(2, 'Subcategory name must be at least 2 characters').max(120).optional(),
+    slug: z.preprocess(
+      slugifyInput,
+      z
+        .string()
+        .min(2, 'Slug must be at least 2 characters')
+        .regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric with hyphens')
+        .optional()
+    ),
     description: z.string().nullable().optional(),
     image: z.string().nullable().optional(),
-    displayOrder: z.number().int().optional(),
+    imageUrl: z.string().nullable().optional(),
+    displayOrder: z.coerce.number().int().min(0).optional(),
     isActive: z.boolean().optional(),
   }),
 };

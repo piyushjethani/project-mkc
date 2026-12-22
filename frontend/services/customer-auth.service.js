@@ -42,9 +42,7 @@ export const changeCustomerPassword = async (payload) => {
 export const uploadCustomerPhoto = async (file) => {
   const formData = new FormData();
   formData.append('file', file);
-  const res = await api.post('/customer-auth/upload-photo', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  });
+  const res = await api.post('/customer-auth/upload-photo', formData);
   return res.data;
 };
 

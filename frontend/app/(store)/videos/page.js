@@ -116,7 +116,7 @@ export default function VideoShowcasePage() {
                     {vid.title}
                   </h3>
                   {vid.description && (
-                    <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-[#E4DED4] mt-1 line-clamp-2 leading-relaxed">
                       {vid.description}
                     </p>
                   )}
@@ -142,7 +142,7 @@ export default function VideoShowcasePage() {
             onClick={() => setActiveVideo(null)}
           />
 
-          <div className="relative bg-stone-950 rounded-2xl overflow-hidden max-w-4xl w-full shadow-2xl flex flex-col md:flex-row border border-stone-800 max-h-[92vh]">
+          <div className="relative bg-stone-950 rounded-2xl overflow-y-auto md:overflow-hidden max-w-4xl w-full shadow-2xl flex flex-col md:flex-row border border-stone-800 max-h-[92vh]">
             {/* Close Button */}
             <button
               onClick={() => setActiveVideo(null)}
@@ -153,7 +153,7 @@ export default function VideoShowcasePage() {
             </button>
 
             {/* Video Player Section */}
-            <div className="relative w-full md:w-3/5 bg-black flex items-center justify-center aspect-[9/16] md:aspect-auto max-h-[60vh] md:max-h-[85vh]">
+            <div className="relative w-full md:w-3/5 bg-black flex items-center justify-center min-h-[260px] aspect-[9/16] md:aspect-auto max-h-[55vh] md:max-h-[85vh] shrink-0">
               <video
                 src={activeVideo.videoUrl}
                 controls

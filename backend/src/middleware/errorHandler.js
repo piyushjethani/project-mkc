@@ -20,14 +20,19 @@ export const notFoundHandler = (req, res, next) => {
 export const errorHandler = (err, req, res, next) => {
   console.error(`[Error] ${req.method} ${req.url}:`, err);
 
-  // 1. Zod Validation Error
-  if (err instanceof ZodError) {
-    const formattedErrors = err.errors.map((e) => ({
-      field: e.path.join('.'),
+  // 1. Zod Validation Error (compatible with Zod v3 .errors and Zod v4 .issues)
+  if (err instanceof ZodError || err?.name === 'ZodError') {
+    const issues = Array.isArray(err.issues)
+      ? err.issues
+      : Array.isArray(err.errors)
+      ? err.errors
+      : [];
+    const formattedErrors = issues.map((e) => ({
+      field: Array.isArray(e.path) ? e.path.join('.') : '',
       message: e.message,
     }));
     return sendError(res, {
-      message: 'Validation failed',
+      message: formattedErrors[0]?.message || 'Validation failed',
       errors: formattedErrors,
       statusCode: 422,
     });
@@ -35,6 +40,13 @@ export const errorHandler = (err, req, res, next) => {
 
   // 2. Prisma Database Errors
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2000') {
+      const col = err.meta?.column_name || 'field';
+      return sendError(res, {
+        message: `The provided value for "${col}" is too long.`,
+        statusCode: 400,
+      });
+    }
     if (err.code === 'P2002') {
       const target = err.meta?.target || 'field';
       return sendError(res, {

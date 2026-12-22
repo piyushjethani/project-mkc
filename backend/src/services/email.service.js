@@ -47,66 +47,126 @@ function resolveLogoFile(logoPath) {
  * Send order confirmation email to customer & alert to admin
  * Fails gracefully without throwing
  */
-export async function sendOrderEmails({ order, items }) {
+export async function sendOrderEmails({ order, items = [] }) {
   const mailer = getTransporter();
   if (!mailer) {
     console.log(`[Email] Mailer not configured. Skipping email dispatch for order ${order.orderNumber}.`);
     return;
   }
 
-  const itemsListHtml = items
+  const isPaid = String(order.paymentStatus || '').toUpperCase() === 'PAID';
+  const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+  const myOrdersUrl = `${frontendUrl}/account?tab=orders`;
+  const trackOrderUrl = `${frontendUrl}/track-order?orderNumber=${encodeURIComponent(
+    order.orderNumber || ''
+  )}&phone=${encodeURIComponent(order.customerPhone || '')}`;
+
+  let recipientEmail = order.customerEmail || order.customer?.email || null;
+  if (!recipientEmail && order.customerId) {
+    try {
+      const cust = await prisma.customer.findUnique({
+        where: { id: order.customerId },
+        select: { email: true },
+      });
+      recipientEmail = cust?.email || null;
+    } catch {}
+  }
+
+  const itemsListHtml = (items || [])
     .map(
       (item) => `
       <tr>
-        <td style="padding: 8px; border-bottom: 1px solid #eee;">
-          <strong>${item.productName}</strong><br/>
-          <small>Color: ${item.colorName} | Size: ${item.sizeName} | SKU: ${item.productSku}</small>
+        <td style="padding: 10px 8px; border-bottom: 1px solid #F3DCE3;">
+          <strong style="color: #1F1619;">${item.productName}</strong><br/>
+          <small style="color: #6B535D;">Color: ${item.colorName || 'Classic'} | Size: ${item.sizeName || 'Free'} | SKU: ${item.productSku || '—'}</small>
         </td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: center;">${item.quantity}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: right;">₹${Number(item.subtotal).toLocaleString('en-IN')}</td>
+        <td style="padding: 10px 8px; border-bottom: 1px solid #F3DCE3; text-align: center; color: #1F1619;">${item.quantity}</td>
+        <td style="padding: 10px 8px; border-bottom: 1px solid #F3DCE3; text-align: right; color: #1F1619; font-weight: 600;">₹${Number(item.subtotal).toLocaleString('en-IN')}</td>
       </tr>
     `
     )
     .join('');
 
-  // 1. Customer Email (if email provided)
-  if (order.customerEmail) {
+  // 1. Customer Email (if email available on order or linked customer account)
+  if (recipientEmail) {
+    const subjectLine = isPaid
+      ? `Order Confirmed & Payment Successful: #${order.orderNumber} - Muskan Collection`
+      : `Order Received: #${order.orderNumber} - Muskan Collection`;
+
     const customerMailOptions = {
       from: `"Muskan Collection" <${process.env.EMAIL_USER}>`,
-      to: order.customerEmail,
-      subject: `Order Received: ${order.orderNumber} - Muskan Collection`,
+      to: recipientEmail,
+      subject: subjectLine,
       html: `
-        <div style="font-family: serif, Arial; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #F6DDE5; border-radius: 8px;">
-          <div style="text-align: center; padding-bottom: 15px; border-bottom: 2px solid #9B2C4B;">
-            <h1 style="color: #9B2C4B; margin: 0; font-size: 24px;">MUSKAN COLLECTION</h1>
-            <p style="color: #853E56; margin: 4px 0 0; font-style: italic;">Elegance in Every Thread</p>
+        <div style="background-color: #FDF2F5; padding: 24px 12px; font-family: Georgia, Arial, sans-serif;">
+          <div style="max-width: 600px; margin: auto; background: #FFFFFF; padding: 24px; border: 1px solid #F3DCE3; border-radius: 12px;">
+            <div style="text-align: center; padding-bottom: 16px; border-bottom: 2px solid #C2185B;">
+              <h1 style="color: #78172F; margin: 0; font-size: 24px; letter-spacing: 2px;">MUSKAN COLLECTION</h1>
+              <p style="color: #8C4A5E; margin: 4px 0 0; font-style: italic; font-size: 13px;">Elegance in Every Thread · Since 2002</p>
+            </div>
+
+            ${
+              isPaid
+                ? `<div style="margin-top: 18px; padding: 14px 16px; border-radius: 10px; background: #FDF2F5; border: 1px solid #FBCFE8;">
+                    <p style="margin: 0; font-size: 14px; font-weight: 700; color: #C2185B;">
+                      ✓ Payment Successful &amp; Order Confirmed
+                    </p>
+                    <p style="margin: 6px 0 0; font-size: 12px; color: #4A2030;">
+                      Order <strong>#${order.orderNumber}</strong> · Paid Online via Razorpay
+                      ${order.razorpayPaymentId ? ` · Payment ID: <span style="font-family: monospace;">${order.razorpayPaymentId}</span>` : ''}
+                    </p>
+                  </div>`
+                : ''
+            }
+
+            <h2 style="color: #1F1619; font-size: 18px; margin-top: 20px;">Dear ${order.customerName},</h2>
+            <p style="color: #4A373E; line-height: 1.6; font-size: 14px;">
+              ${
+                isPaid
+                  ? `Thank you for shopping with Muskan Collection! We have received your online payment of <strong>₹${Number(order.total).toLocaleString('en-IN')}</strong> and your order <strong>#${order.orderNumber}</strong> is now confirmed. We will notify you with tracking updates once dispatched.`
+                  : `Thank you for shopping with Muskan Collection. We have received your order <strong>#${order.orderNumber}</strong>.`
+              }
+            </p>
+
+            <table style="width: 100%; border-collapse: collapse; margin: 18px 0;">
+              <thead>
+                <tr style="background: #FDF2F5; color: #8C4A5E;">
+                  <th style="padding: 9px 8px; text-align: left; font-size: 12px; border-bottom: 1px solid #F3DCE3;">Item</th>
+                  <th style="padding: 9px 8px; text-align: center; font-size: 12px; border-bottom: 1px solid #F3DCE3;">Qty</th>
+                  <th style="padding: 9px 8px; text-align: right; font-size: 12px; border-bottom: 1px solid #F3DCE3;">Price</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${itemsListHtml}
+              </tbody>
+            </table>
+
+            <div style="background: #FDF2F5; border: 1px solid #F3DCE3; border-radius: 8px; padding: 12px 16px; text-align: right; color: #1F1619; font-size: 13px;">
+              <p style="margin: 4px 0;">Subtotal: ₹${Number(order.subtotal).toLocaleString('en-IN')}</p>
+              ${Number(order.discountAmount) > 0 ? `<p style="margin: 4px 0; color: #C2185B;">Discount: -₹${Number(order.discountAmount).toLocaleString('en-IN')}</p>` : ''}
+              <p style="margin: 4px 0;">Delivery: ${Number(order.deliveryCharge) === 0 ? 'Free' : `₹${Number(order.deliveryCharge).toLocaleString('en-IN')}`}</p>
+              <h3 style="color: #C2185B; margin: 8px 0 0; font-size: 16px;">${isPaid ? 'Total Paid' : 'Total Amount'}: ₹${Number(order.total).toLocaleString('en-IN')}</h3>
+            </div>
+
+            <div style="margin-top: 16px; font-size: 12px; color: #4A373E; line-height: 1.5;">
+              <strong style="color: #1F1619;">Shipping To:</strong><br/>
+              ${order.shippingAddress || ''}, ${order.city || ''}, ${order.state || ''} - ${order.pincode || ''}<br/>
+              Phone: ${order.customerPhone || ''}
+            </div>
+
+            <div style="text-align: center; margin: 22px 0 10px;">
+              <a href="${trackOrderUrl}" style="display: inline-block; background-color: #C2185B; color: #FFFFFF; text-decoration: none; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 11px 20px; border-radius: 8px; margin-right: 8px;">
+                Track Order
+              </a>
+              <a href="${myOrdersUrl}" style="display: inline-block; background-color: #78172F; color: #FFFFFF; text-decoration: none; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 11px 20px; border-radius: 8px;">
+                View My Orders
+              </a>
+            </div>
+
+            <p style="color: #8C4A5E; font-size: 11px; margin-top: 24px; border-top: 1px solid #F3DCE3; padding-top: 12px; text-align: center;">
+              2nd Floor, Azad Chowk, Bhilwara, Rajasthan 311001 · Muskan Collection
+            </p>
           </div>
-          <h2 style="color: #222; font-size: 18px; margin-top: 20px;">Dear ${order.customerName},</h2>
-          <p style="color: #555; line-height: 1.6;">
-            Thank you for shopping with Muskan Collection. We have received your order <strong>#${order.orderNumber}</strong>.
-            Our team will call or WhatsApp you shortly on <strong>${order.customerPhone}</strong> to confirm your order details and delivery window.
-          </p>
-          <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
-            <thead>
-              <tr style="background: #FCE8EF; color: #853E56;">
-                <th style="padding: 8px; text-align: left;">Item</th>
-                <th style="padding: 8px; text-align: center;">Qty</th>
-                <th style="padding: 8px; text-align: right;">Price</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${itemsListHtml}
-            </tbody>
-          </table>
-          <div style="text-align: right; margin-top: 10px; color: #333;">
-            <p style="margin: 4px 0;">Subtotal: ₹${Number(order.subtotal).toLocaleString('en-IN')}</p>
-            ${Number(order.discountAmount) > 0 ? `<p style="margin: 4px 0; color: #9B2C4B;">Discount: -₹${Number(order.discountAmount).toLocaleString('en-IN')}</p>` : ''}
-            <p style="margin: 4px 0;">Delivery: ${Number(order.deliveryCharge) === 0 ? 'Free' : `₹${Number(order.deliveryCharge)}`}</p>
-            <h3 style="color: #9B2C4B; margin: 8px 0 0;">Total Amount: ₹${Number(order.total).toLocaleString('en-IN')}</h3>
-          </div>
-          <p style="color: #777; font-size: 12px; margin-top: 30px; border-top: 1px solid #eee; padding-top: 10px; text-align: center;">
-            Shop No. 13 &amp; 26, D Plaza, Azad Chowk, Bhilwara, Rajasthan 311001 · Founder: Piyush Jethani
-          </p>
         </div>
       `,
     };
@@ -121,14 +181,17 @@ export async function sendOrderEmails({ order, items }) {
   const adminMailOptions = {
     from: `"Muskan Store Bot" <${process.env.EMAIL_USER}>`,
     to: adminNotify,
-    subject: `🚨 New Order Alert: ${order.orderNumber} - ₹${Number(order.total).toLocaleString('en-IN')}`,
+    subject: isPaid
+      ? `✅ Paid Order Confirmed: ${order.orderNumber} - ₹${Number(order.total).toLocaleString('en-IN')}`
+      : `🚨 New Order Alert: ${order.orderNumber} - ₹${Number(order.total).toLocaleString('en-IN')}`,
     html: `
       <div style="font-family: sans-serif; padding: 20px;">
-        <h2>New Order Placed: ${order.orderNumber}</h2>
+        <h2>${isPaid ? 'Paid Order Confirmed' : 'New Order Placed'}: ${order.orderNumber}</h2>
         <p><strong>Customer:</strong> ${order.customerName} (${order.customerPhone})</p>
         <p><strong>City / PIN:</strong> ${order.city}, ${order.state} - ${order.pincode}</p>
+        <p><strong>Payment Status:</strong> ${order.paymentStatus || 'PENDING'}${order.razorpayPaymentId ? ` (${order.razorpayPaymentId})` : ''}</p>
         <p><strong>Total:</strong> ₹${Number(order.total).toLocaleString('en-IN')}</p>
-        <p>Please log in to the Muskan Collection Admin Panel to confirm this order.</p>
+        <p>Please log in to the Muskan Collection Admin Panel to arrange dispatch.</p>
       </div>
     `,
   };
@@ -257,7 +320,7 @@ export async function sendInvoiceEmail(invoiceId) {
             ${storeSettings.businessName || 'MUSKAN COLLECTION'}
           </h1>
           <p style="margin: 6px 0 0; font-family: Arial, sans-serif; font-size: 11px; letter-spacing: 3px; color: #BDB5A8; text-transform: uppercase;">
-            GST Tax Invoice · ${invoice.invoiceNumber}
+            Invoice · ${invoice.invoiceNumber}
           </p>
         </div>
 
@@ -266,7 +329,7 @@ export async function sendInvoiceEmail(invoiceId) {
             Namaste <strong>${customer.name || 'Valued Patron'}</strong>,
           </p>
           <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.65; color: #4A443D;">
-            Thank you for choosing Muskan Collection. Your official GST Tax Invoice
+            Thank you for choosing Muskan Collection. Your official Invoice
             <strong>${invoice.invoiceNumber}</strong> (dated ${invoiceDateStr}) for Order
             <strong>#${customer.orderNumber || ''}</strong> is attached as a PDF to this email.
           </p>
@@ -344,7 +407,7 @@ export async function sendInvoiceEmail(invoiceId) {
   const textBody = [
     `Namaste ${customer.name || 'Valued Patron'},`,
     '',
-    `Your GST Tax Invoice ${invoice.invoiceNumber} (${invoiceDateStr}) for Order #${
+    `Your Invoice ${invoice.invoiceNumber} (${invoiceDateStr}) for Order #${
       customer.orderNumber || ''
     } is attached.`,
     '',
@@ -368,7 +431,7 @@ export async function sendInvoiceEmail(invoiceId) {
     await mailer.sendMail({
       from: `"${storeSettings.businessName || 'Muskan Collection'}" <${process.env.EMAIL_USER}>`,
       to: toEmail,
-      subject: `Tax Invoice ${invoice.invoiceNumber} — Order #${
+      subject: `Invoice ${invoice.invoiceNumber} — Order #${
         customer.orderNumber || ''
       } | ${storeSettings.businessName || 'Muskan Collection'}`,
       text: textBody,
@@ -397,5 +460,61 @@ export async function sendInvoiceEmail(invoiceId) {
       },
     });
     throw err;
+  }
+}
+
+/**
+ * Send non-blocking shipping milestone updates (Shipped, Picked Up, In Transit, Out for Delivery, Delivered, NDR, Returned).
+ */
+export async function sendShippingMilestoneEmail({
+  order,
+  shipmentStatus,
+  location = '',
+  remarks = '',
+}) {
+  const mailer = getTransporter();
+  if (!mailer || !order?.customerEmail) return { skipped: true };
+
+  const labelMap = {
+    AWB_ASSIGNED: 'Shipment Booked',
+    PICKUP_SCHEDULED: 'Pickup Scheduled',
+    PICKED_UP: 'Picked Up by Courier',
+    IN_TRANSIT: 'Package In Transit',
+    OUT_FOR_DELIVERY: 'Out for Delivery Today',
+    DELIVERED: 'Order Delivered',
+    NDR: 'Delivery Attempt Issue (NDR)',
+    RTO_INITIATED: 'Return to Origin Initiated',
+    RTO_DELIVERED: 'Order Returned',
+  };
+
+  const statusTitle = labelMap[shipmentStatus] || shipmentStatus.replace(/_/g, ' ');
+  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const trackUrl = `${frontendUrl}/track-order?orderNumber=${encodeURIComponent(order.orderNumber)}&phone=${encodeURIComponent(order.customerPhone || '')}`;
+
+  try {
+    await mailer.sendMail({
+      from: `"Muskan Collection Dispatch" <${process.env.EMAIL_USER}>`,
+      to: order.customerEmail,
+      subject: `${statusTitle} — Order #${order.orderNumber} | Muskan Collection`,
+      html: `
+        <div style="font-family: Arial, sans-serif; color: #1c1c1c; max-width: 580px; margin: 0 auto; border: 1px solid #e8e0d5; border-radius: 12px; padding: 24px;">
+          <h2 style="margin-top: 0; font-family: Georgia, serif;">${statusTitle}</h2>
+          <p>Dear ${order.customerName || 'Patron'},</p>
+          <p>Your order <strong>#${order.orderNumber}</strong> has an update:</p>
+          <div style="background: #f6f3ee; padding: 14px; border-radius: 8px; margin: 16px 0;">
+            <p style="margin: 4px 0;"><strong>Status:</strong> ${statusTitle}</p>
+            ${order.courier ? `<p style="margin: 4px 0;"><strong>Courier:</strong> ${order.courier}</p>` : ''}
+            ${order.awbCode ? `<p style="margin: 4px 0;"><strong>AWB Number:</strong> ${order.awbCode}</p>` : ''}
+            ${location ? `<p style="margin: 4px 0;"><strong>Location:</strong> ${location}</p>` : ''}
+            ${remarks ? `<p style="margin: 4px 0;"><strong>Update:</strong> ${remarks}</p>` : ''}
+          </div>
+          <p><a href="${trackUrl}" style="display: inline-block; background: #111111; color: #ffffff; padding: 10px 18px; text-decoration: none; border-radius: 6px;">Track Your Order</a></p>
+        </div>
+      `,
+    });
+    return { sent: true };
+  } catch (err) {
+    console.warn(`[Email] Shipping milestone email skipped for ${order.orderNumber}:`, err.message);
+    return { sent: false };
   }
 }
