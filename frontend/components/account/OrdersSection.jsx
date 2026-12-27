@@ -9,16 +9,20 @@ import {
   RotateCcw,
   Search,
   ShoppingBag,
+  Star,
+  CheckCircle2,
   X,
 } from 'lucide-react';
 import {
   getAccountOrderDetail,
   getAccountOrders,
+  getMyReviews,
   getOrderLiveTracking,
   reorderAccountOrder,
 } from '@/services/customer-account.service';
 import DownloadInvoiceButton from '@/components/invoice/DownloadInvoiceButton';
 import OrderDetailsView from '@/components/account/OrderDetailsView';
+import WriteReviewModal from '@/components/account/WriteReviewModal';
 import { useCartStore } from '@/store/cartStore';
 import { formatINR } from '@/lib/utils';
 import {
@@ -74,6 +78,21 @@ export default function OrdersSection({ onOrdersSynced }) {
 
   // Return/Exchange & Reorder state
   const [returnTarget, setReturnTarget] = useState(null);
+  const [reviewTarget, setReviewTarget] = useState(null);
+  const [reviewedKeys, setReviewedKeys] = useState(() => new Set());
+
+  useEffect(() => {
+    let active = true;
+    getMyReviews()
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        setReviewedKeys(new Set(list.map((r) => `${r.orderId}::${r.productId}`)));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [reorderingOrderNum, setReorderingOrderNum] = useState(null);
 
   const syncCart = useCartStore((state) => state.syncCart);
@@ -263,6 +282,10 @@ export default function OrdersSection({ onOrdersSynced }) {
           onBuyAgain={(ord) => handleBuyAgain(ord)}
           reordering={reorderingOrderNum === selectedOrder.orderNumber}
           onReturnExchange={selectedOrder.status === 'DELIVERED' ? () => setReturnTarget(selectedOrder) : null}
+          reviewedKeys={reviewedKeys}
+          onReviewSubmitted={(rev) =>
+            setReviewedKeys((prev) => new Set([...prev, `${rev.orderId}::${rev.productId}`]))
+          }
         />
 
         {/* Shared Modals stay active */}
@@ -435,10 +458,13 @@ export default function OrdersSection({ onOrdersSynced }) {
         <div className="space-y-5">
           {orders.map((order) => {
             const statusMeta = getOrderDisplayStatus(order);
-            const isDelivered = order.status === 'DELIVERED';
+            const isDelivered =
+              order.status === 'DELIVERED' ||
+              String(order.shipmentStatus || '').toUpperCase() === 'DELIVERED';
             const isCancelled = order.status === 'CANCELLED';
             const deliveryNote = getDeliverySubtitle(order);
-            const primaryProductSlug = order.items?.[0]?.productSlug;
+            const leadItem = order.items?.[0] || null;
+            const primaryProductSlug = leadItem?.productSlug;
 
             return (
               <div
@@ -620,13 +646,22 @@ export default function OrdersSection({ onOrdersSynced }) {
                       </button>
                     )}
 
-                    {isDelivered && primaryProductSlug && (
-                      <Link
-                        href={`/product/${primaryProductSlug}#reviews`}
-                        className="w-full min-h-[38px] px-4 py-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--ink)]/30 text-[var(--text-primary)] text-xs font-medium transition-colors inline-flex items-center justify-center"
-                      >
-                        Write a Review
-                      </Link>
+                    {isDelivered && leadItem?.productId && (
+                      reviewedKeys.has(`${order.id}::${leadItem.productId}`) ? (
+                        <span className="w-full min-h-[38px] px-4 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 text-xs font-semibold inline-flex items-center justify-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Review Submitted</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setReviewTarget({ order, item: leadItem })}
+                          className="w-full min-h-[38px] px-4 py-2 rounded-lg border border-[#B69A69]/60 bg-[#FAF7F2] hover:bg-[#F3EDE0] text-[#78172F] dark:bg-[#2A2218] dark:hover:bg-[#362C20] dark:text-[#F1D88A] dark:border-[#B69A69]/40 text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                        >
+                          <Star className="w-3.5 h-3.5 text-[#D4AF37]" />
+                          <span>Write Review</span>
+                        </button>
+                      )
                     )}
 
                     {isDelivered && (
@@ -670,6 +705,18 @@ export default function OrdersSection({ onOrdersSynced }) {
 
       {returnTarget && (
         <ReturnModal returnTarget={returnTarget} onClose={() => setReturnTarget(null)} />
+      )}
+
+      {reviewTarget && (
+        <WriteReviewModal
+          isOpen={Boolean(reviewTarget)}
+          onClose={() => setReviewTarget(null)}
+          order={reviewTarget.order}
+          item={reviewTarget.item}
+          onSubmitted={(rev) =>
+            setReviewedKeys((prev) => new Set([...prev, `${rev.orderId}::${rev.productId}`]))
+          }
+        />
       )}
     </div>
   );

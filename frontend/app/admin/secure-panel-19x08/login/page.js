@@ -68,12 +68,13 @@ export default function AdminLoginPage() {
         <div className="bg-[var(--adm-card-bg)] rounded-2xl border border-[var(--adm-border)] shadow-xl p-6 sm:p-10">
           {/* Logo & Monogram */}
           <div className="text-center mb-8">
-            <div className="relative w-20 h-20 rounded-full bg-[#0A0908] border border-[var(--adm-gold)] overflow-hidden mx-auto mb-3 shadow-md">
+            <div className="relative w-20 h-20 rounded-full bg-[#FFFDF9] border border-[var(--adm-gold)] p-2 overflow-hidden mx-auto mb-3 shadow-md flex items-center justify-center">
               <Image
-                src="/logo/brand-emblem.jpg"
+                src="/logo/muskan-logo.webp"
                 alt="Muskan Collection"
-                fill
-                className="object-contain"
+                width={900}
+                height={747}
+                className="w-full h-full object-contain"
                 priority
               />
             </div>

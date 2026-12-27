@@ -28,6 +28,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../.env.local'), override: true });
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
 
@@ -45,6 +46,9 @@ app.use(
 // Process safety & crash logging
 process.on('uncaughtException', (err) => {
   console.error('[Server Crash] Uncaught Exception:', err.stack || err);
+  if (process.env.NODE_ENV === 'production') {
+    process.exit(1);
+  }
 });
 
 process.on('unhandledRejection', (reason, promise) => {
@@ -190,10 +194,12 @@ export const startServer = async () => {
   const server = httpServer.listen(PORT, () => {
     console.log(`✓ [Backend] MUSKAN COLLECTION server active at http://localhost:${PORT}`);
     getOrInitStoreSettings().catch(() => {});
-    startInvoiceRetryWorker();
-    startTrackingScheduler();
-    startNotificationScheduler();
-    startMarketingWorker();
+    if (process.env.RUN_WORKERS !== 'false') {
+      startInvoiceRetryWorker();
+      startTrackingScheduler();
+      startNotificationScheduler();
+      startMarketingWorker();
+    }
   });
 
   server.on('error', (err) => {

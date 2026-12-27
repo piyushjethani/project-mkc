@@ -6,6 +6,7 @@ import {
   resetPassword,
   syncSession,
   sessionStatus,
+  refreshSession,
   me,
   logout,
 } from '../controllers/supabaseAuth.controller.js';
@@ -52,6 +53,7 @@ router.post(
 router.post('/reset-password', authLimiter, validate(resetPasswordSchema), resetPassword);
 router.post('/session', validate(syncSessionSchema), syncSession);
 router.get('/session-status', sessionStatus);
+router.post('/refresh', refreshSession);
 router.post('/logout', logout);
 
 // Protected current user profile + role

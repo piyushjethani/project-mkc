@@ -1,4 +1,3 @@
-import jwt from 'jsonwebtoken';
 import prisma from '../config/prisma.js';
 import {
   getSupabaseAdminClient,
@@ -12,77 +11,26 @@ import { sendError, sendSuccess } from '../utils/response.js';
 import {
   findOrCreateMySqlUserFromSupabase,
   findOrLinkCustomerForUser,
+  resolvePersistentSessionFallback,
   resolveSupabaseUser,
   resolveSupabaseWithRefresh,
   resolveCustomerFromRequest,
 } from '../middleware/auth.js';
+import {
+  PERSIST_REFRESH_COOKIE,
+  clearAllAuthCookies,
+  clearStorefrontAuthCookies,
+  createPersistentSession,
+  listUserSessions,
+  revokeAllUserSessions,
+  revokeSessionById,
+  revokeSessionByToken,
+  rotatePersistentSession,
+  setPersistentAuthCookies,
+  signEdgeRoleCookie,
+} from '../services/persistentSession.service.js';
 
 const FRONTEND_URL = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
-
-const getCookieSigningSecret = () => {
-  const secret = process.env.AUTH_COOKIE_SECRET || process.env.JWT_SECRET;
-  if (secret && String(secret).trim().length >= 32) return String(secret).trim();
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('AUTH_COOKIE_SECRET or JWT_SECRET must be configured with a strong value (32+ chars) in production.');
-  }
-  return 'dev_only_auth_cookie_secret_change_me_2026_32chars';
-};
-
-function signEdgeRoleCookie(user) {
-  return jwt.sign(
-    {
-      sub: String(user.supabaseUid || user.id),
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      tokenKind: 'ROLE_COOKIE',
-    },
-    getCookieSigningSecret(),
-    { expiresIn: '7d' }
-  );
-}
-
-function setSupabaseSessionCookies(res, { accessToken, refreshToken, user, customer } = {}) {
-  const opts = getCookieOptions();
-  if (accessToken) {
-    res.cookie('mc_access_token', accessToken, opts);
-  }
-  if (refreshToken) {
-    res.cookie('mc_refresh_token', refreshToken, opts);
-  }
-  if (customer?.id) {
-    const customerJwt = generateToken({
-      id: customer.id,
-      phone: customer.phone || null,
-      type: 'CUSTOMER',
-    });
-    res.cookie('customer_token', customerJwt, opts);
-  }
-  if (user) {
-    res.cookie('mc_role_token', signEdgeRoleCookie(user), opts);
-    if (typeof res.cookie === 'function') {
-      res.cookie('mc_customer_session', '1', {
-        ...opts,
-        httpOnly: false,
-      });
-    }
-  }
-}
-
-function clearStorefrontAuthCookies(res) {
-  const baseOpts = { ...getCookieOptions(), maxAge: 0 };
-  res.clearCookie('mc_access_token', baseOpts);
-  res.clearCookie('mc_refresh_token', baseOpts);
-  res.clearCookie('mc_role_token', baseOpts);
-  res.clearCookie('customer_token', baseOpts);
-  res.clearCookie('mc_customer_session', { ...baseOpts, httpOnly: false });
-}
-
-function clearAllAuthCookies(res) {
-  const baseOpts = { ...getCookieOptions(), maxAge: 0 };
-  clearStorefrontAuthCookies(res);
-  res.clearCookie('token', baseOpts);
-}
 
 function isTransientSupabaseError(error) {
   if (!error) return false;
@@ -142,8 +90,6 @@ export const register = async (req, res, next) => {
       email,
       phone,
       password,
-      emailMarketingConsent = false,
-      whatsappMarketingConsent = false,
     } = req.body;
     const supabase = getSupabaseAnonClient();
 
@@ -158,6 +104,34 @@ export const register = async (req, res, next) => {
         emailRedirectTo: `${FRONTEND_URL}/login`,
       },
     });
+
+    const recoverOrphanedSupabaseUser = async () => {
+      const existingMysql = await prisma.user.findUnique({ where: { email } });
+      if (existingMysql || !isSupabaseAdminConfigured()) return false;
+      try {
+        const supabaseAdmin = getSupabaseAdminClient();
+        const listRes = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+        const orphan = (listRes?.data?.users || []).find(
+          (u) => String(u?.email || '').trim().toLowerCase() === email
+        );
+        if (!orphan?.id) return false;
+
+        await supabaseAdmin.auth.admin.updateUserById(orphan.id, {
+          password,
+          email_confirm: true,
+          user_metadata: { full_name: fullName, phone },
+        });
+        const signInRes = await supabase.auth.signInWithPassword({ email, password });
+        if (!signInRes.error && signInRes.data?.user) {
+          sbUser = signInRes.data.user;
+          sbSession = signInRes.data.session || null;
+          return true;
+        }
+      } catch (orphanErr) {
+        console.warn('[Supabase Register] Orphan recovery failed:', orphanErr?.message);
+      }
+      return false;
+    };
 
     if (signUpRes.error) {
       const errCode = signUpRes.error.code || '';
@@ -187,24 +161,28 @@ export const register = async (req, res, next) => {
             adminErrMsg.includes('exists') ||
             adminCreateRes.error.code === 'email_exists'
           ) {
+            const recovered = await recoverOrphanedSupabaseUser();
+            if (!recovered) {
+              return sendError(res, {
+                message:
+                  'Unable to complete registration. If you already have an account, please log in or reset your password.',
+                statusCode: 409,
+              });
+            }
+          } else {
             return sendError(res, {
               message:
-                'Unable to complete registration. If you already have an account, please log in or reset your password.',
-              statusCode: 409,
+                adminCreateRes.error.message ||
+                'Unable to complete registration. Please try again.',
+              statusCode: 400,
             });
           }
-          return sendError(res, {
-            message:
-              adminCreateRes.error.message ||
-              'Unable to complete registration. Please try again.',
-            statusCode: 400,
-          });
-        }
-
-        sbUser = adminCreateRes.data?.user || null;
-        const signInRes = await supabase.auth.signInWithPassword({ email, password });
-        if (!signInRes.error && signInRes.data?.session) {
-          sbSession = signInRes.data.session;
+        } else {
+          sbUser = adminCreateRes.data?.user || null;
+          const signInRes = await supabase.auth.signInWithPassword({ email, password });
+          if (!signInRes.error && signInRes.data?.session) {
+            sbSession = signInRes.data.session;
+          }
         }
       } else if (isRateLimited) {
         return sendError(res, {
@@ -213,11 +191,14 @@ export const register = async (req, res, next) => {
           statusCode: 429,
         });
       } else if (errMsg.toLowerCase().includes('already registered')) {
-        return sendError(res, {
-          message:
-            'Unable to complete registration. If you already have an account, please log in or reset your password.',
-          statusCode: 409,
-        });
+        const recovered = await recoverOrphanedSupabaseUser();
+        if (!recovered) {
+          return sendError(res, {
+            message:
+              'Unable to complete registration. If you already have an account, please log in or reset your password.',
+            statusCode: 409,
+          });
+        }
       } else {
         return sendError(res, {
           message: 'Unable to complete registration. Please check your details and try again.',
@@ -253,11 +234,14 @@ export const register = async (req, res, next) => {
 
     // Supabase returns empty identities when email is already registered under email-confirmation mode
     if (!sbUser || (Array.isArray(sbUser.identities) && sbUser.identities.length === 0)) {
-      return sendError(res, {
-        message:
-          'Unable to complete registration. If you already have an account, please log in or reset your password.',
-        statusCode: 409,
-      });
+      const recovered = await recoverOrphanedSupabaseUser();
+      if (!recovered) {
+        return sendError(res, {
+          message:
+            'Unable to complete registration. If you already have an account, please log in or reset your password.',
+          statusCode: 409,
+        });
+      }
     }
 
     let mysqlUser;
@@ -312,28 +296,19 @@ export const register = async (req, res, next) => {
       throw dbErr;
     }
 
-    let linkedCustomer = await findOrLinkCustomerForUser(mysqlUser);
-    if (linkedCustomer?.id && (emailMarketingConsent || whatsappMarketingConsent)) {
-      const consentData = buildRegistrationConsentData({
-        emailMarketingConsent,
-        whatsappMarketingConsent,
-        whatsappNumber: phone || linkedCustomer.phone || null,
-        hasEmail: Boolean(email || linkedCustomer.email),
-        source: 'REGISTRATION',
-      });
-      if (Object.keys(consentData).length > 0) {
-        linkedCustomer = await prisma.customer.update({
-          where: { id: linkedCustomer.id },
-          data: consentData,
-        });
-      }
-    }
+    const linkedCustomer = await findOrLinkCustomerForUser(mysqlUser);
     const accessToken = sbSession?.access_token || null;
     const refreshToken = sbSession?.refresh_token || null;
     if (accessToken) {
-      setSupabaseSessionCookies(res, {
+      const persisted = await createPersistentSession({
+        userId: mysqlUser.id,
+        customerId: linkedCustomer?.id || null,
+        req,
+      });
+      setPersistentAuthCookies(res, {
         accessToken,
         refreshToken,
+        persistentRefreshToken: persisted?.rawRefreshToken || null,
         user: mysqlUser,
         customer: linkedCustomer,
       });
@@ -458,26 +433,23 @@ export const login = async (req, res, next) => {
     }
 
     const mysqlUser = await findOrCreateMySqlUserFromSupabase(data.user);
-    let linkedCustomer = await findOrLinkCustomerForUser(mysqlUser);
-    if (linkedCustomer?.id && (emailMarketingConsent || whatsappMarketingConsent)) {
-      const consentData = buildRegistrationConsentData({
-        emailMarketingConsent,
-        whatsappMarketingConsent,
-        whatsappNumber: phone || linkedCustomer.phone || null,
-        hasEmail: Boolean(email || linkedCustomer.email),
-        source: 'REGISTRATION',
+    if (mysqlUser?.isDisabled) {
+      return sendError(res, {
+        message: 'Your account has been disabled. Please contact support.',
+        statusCode: 403,
       });
-      if (Object.keys(consentData).length > 0) {
-        linkedCustomer = await prisma.customer.update({
-          where: { id: linkedCustomer.id },
-          data: consentData,
-        });
-      }
     }
+    const linkedCustomer = await findOrLinkCustomerForUser(mysqlUser);
+    const persisted = await createPersistentSession({
+      userId: mysqlUser.id,
+      customerId: linkedCustomer?.id || null,
+      req,
+    });
 
-    setSupabaseSessionCookies(res, {
+    setPersistentAuthCookies(res, {
       accessToken: data.session.access_token,
       refreshToken: data.session.refresh_token,
+      persistentRefreshToken: persisted?.rawRefreshToken || null,
       user: mysqlUser,
       customer: linkedCustomer,
     });
@@ -593,6 +565,20 @@ export const resetPassword = async (req, res, next) => {
       });
     }
 
+    const targetMysqlUser = await prisma.user.findUnique({
+      where: { supabaseUid: userRes.user.id },
+      select: { id: true, email: true },
+    }).catch(() => null);
+    const targetCustomer = targetMysqlUser?.email
+      ? await prisma.customer.findFirst({ where: { email: targetMysqlUser.email }, select: { id: true } }).catch(() => null)
+      : null;
+
+    await revokeAllUserSessions({
+      userId: targetMysqlUser?.id || null,
+      customerId: targetCustomer?.id || null,
+      reason: 'PASSWORD_CHANGED',
+    });
+
     clearAllAuthCookies(res);
     return sendSuccess(res, {
       message: 'Your password has been updated cleanly. Please log in with your new password.',
@@ -657,25 +643,27 @@ export const syncSession = async (req, res, next) => {
     }
 
     const mysqlUser = await findOrCreateMySqlUserFromSupabase(data.user);
-    let linkedCustomer = await findOrLinkCustomerForUser(mysqlUser);
-    if (linkedCustomer?.id && (emailMarketingConsent || whatsappMarketingConsent)) {
-      const consentData = buildRegistrationConsentData({
-        emailMarketingConsent,
-        whatsappMarketingConsent,
-        whatsappNumber: phone || linkedCustomer.phone || null,
-        hasEmail: Boolean(email || linkedCustomer.email),
-        source: 'REGISTRATION',
+    if (mysqlUser?.isDisabled) {
+      clearStorefrontAuthCookies(res);
+      return sendError(res, {
+        message: 'Your account has been disabled. Please contact support.',
+        statusCode: 403,
       });
-      if (Object.keys(consentData).length > 0) {
-        linkedCustomer = await prisma.customer.update({
-          where: { id: linkedCustomer.id },
-          data: consentData,
-        });
-      }
     }
-    setSupabaseSessionCookies(res, {
+    const linkedCustomer = await findOrLinkCustomerForUser(mysqlUser);
+    let persistentRefreshToken = null;
+    if (!req.cookies?.[PERSIST_REFRESH_COOKIE]) {
+      const persisted = await createPersistentSession({
+        userId: mysqlUser.id,
+        customerId: linkedCustomer?.id || null,
+        req,
+      });
+      persistentRefreshToken = persisted?.rawRefreshToken || null;
+    }
+    setPersistentAuthCookies(res, {
       accessToken: effectiveAccessToken,
       refreshToken: effectiveRefreshToken,
+      persistentRefreshToken,
       user: mysqlUser,
       customer: linkedCustomer,
     });
@@ -713,7 +701,19 @@ export const sessionStatus = async (req, res, next) => {
       mysqlUser = await resolveSupabaseWithRefresh(req, res);
     }
 
-    const customer = await resolveCustomerFromRequest(req, res);
+    // Lifetime persistent MySQL session fallback (rotates opaque refresh token & restores session after browser/device restart)
+    let customer = null;
+    if (!mysqlUser && !bearerToken && req.cookies?.[PERSIST_REFRESH_COOKIE]) {
+      const persistent = await resolvePersistentSessionFallback(req, res);
+      if (persistent?.valid) {
+        mysqlUser = persistent.user || null;
+        customer = persistent.customer || null;
+      }
+    }
+
+    if (!customer) {
+      customer = await resolveCustomerFromRequest(req, res);
+    }
 
     if (!mysqlUser && !customer) {
       if (req.cookies?.mc_customer_session) {
@@ -774,15 +774,94 @@ export const me = async (req, res) => {
 };
 
 /**
- * POST /api/auth/logout
- * Clear all session cookies cleanly.
+ * POST /api/auth/refresh
+ * Rotate lifetime persistent refresh token and renew short-lived access cookies.
  */
-export const logout = async (req, res) => {
-  clearAllAuthCookies(res);
-  return sendSuccess(res, {
-    message: 'Logged out successfully.',
-    data: null,
-  });
+export const refreshSession = async (req, res, next) => {
+  try {
+    const rawRefresh = req.cookies?.[PERSIST_REFRESH_COOKIE];
+    if (!rawRefresh) {
+      return sendError(res, {
+        message: 'No persistent session found. Please sign in.',
+        statusCode: 401,
+      });
+    }
+
+    const rotated = await rotatePersistentSession({ rawRefreshToken: rawRefresh, req });
+    if (!rotated?.valid) {
+      clearStorefrontAuthCookies(res);
+      return sendError(res, {
+        message:
+          rotated?.reason === 'USER_DISABLED'
+            ? 'Your account has been disabled. Please contact support.'
+            : 'Session has been revoked. Please sign in again.',
+        statusCode: 401,
+      });
+    }
+
+    let nextSbAccess = null;
+    let nextSbRefresh = null;
+    if (req.cookies?.mc_refresh_token && isSupabaseConfigured()) {
+      try {
+        const sb = getSupabaseAnonClient();
+        if (typeof sb.auth.refreshSession === 'function') {
+          const sbRes = await sb.auth.refreshSession({
+            refresh_token: req.cookies.mc_refresh_token,
+          });
+          if (!sbRes.error && sbRes.data?.session?.access_token) {
+            nextSbAccess = sbRes.data.session.access_token;
+            nextSbRefresh = sbRes.data.session.refresh_token || null;
+          }
+        }
+      } catch {
+        // Non-fatal: MySQL persistent session remains authoritative
+      }
+    }
+
+    setPersistentAuthCookies(res, {
+      accessToken: nextSbAccess,
+      refreshToken: nextSbRefresh,
+      persistentRefreshToken: rotated.rawRefreshToken || null,
+      user: rotated.user || null,
+      customer: rotated.customer || null,
+    });
+
+    return sendSuccess(res, {
+      message: 'Session refreshed.',
+      data: {
+        authenticated: true,
+        user: rotated.user ? serializeUser(rotated.user) : null,
+        customer: rotated.customer || null,
+        role: rotated.user?.role || 'user',
+        accessToken: nextSbAccess,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/auth/logout
+ * Revoke current persistent session in MySQL and clear all session cookies cleanly.
+ */
+export const logout = async (req, res, next) => {
+  try {
+    const rawRefresh = req.cookies?.[PERSIST_REFRESH_COOKIE];
+    if (rawRefresh) {
+      await revokeSessionByToken({ rawRefreshToken: rawRefresh, reason: 'USER_LOGOUT' }).catch(
+        () => {}
+      );
+    }
+    clearAllAuthCookies(res);
+    return sendSuccess(res, {
+      message: 'Logged out successfully.',
+      data: null,
+    });
+  } catch (error) {
+    clearAllAuthCookies(res);
+    next(error);
+  }
 };
 
 /**
@@ -885,6 +964,137 @@ export const updateAdminUserRole = async (req, res, next) => {
     return sendSuccess(res, {
       message: `Updated ${updated.email} role to ${updated.role}.`,
       data: { user: updated },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/admin/users/:id/sessions
+ * Admin-only: view persistent sessions for a user.
+ */
+export const listUserSessionsAdmin = async (req, res, next) => {
+  try {
+    const targetId = parseInt(req.params.id, 10);
+    if (Number.isNaN(targetId)) {
+      return sendError(res, { message: 'Invalid user ID.', statusCode: 400 });
+    }
+    const user = await prisma.user.findUnique({ where: { id: targetId } });
+    if (!user) {
+      return sendError(res, { message: 'User not found.', statusCode: 404 });
+    }
+    const customer = user.email
+      ? await prisma.customer.findFirst({ where: { email: user.email }, select: { id: true } })
+      : null;
+
+    const sessions = await listUserSessions({
+      userId: user.id,
+      customerId: customer?.id || null,
+    });
+    return sendSuccess(res, { data: { sessions } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/admin/users/:id/revoke-sessions
+ * Admin-only: revoke all active persistent sessions for a user.
+ */
+export const revokeUserSessionsAdmin = async (req, res, next) => {
+  try {
+    const targetId = parseInt(req.params.id, 10);
+    if (Number.isNaN(targetId)) {
+      return sendError(res, { message: 'Invalid user ID.', statusCode: 400 });
+    }
+    const user = await prisma.user.findUnique({ where: { id: targetId } });
+    if (!user) {
+      return sendError(res, { message: 'User not found.', statusCode: 404 });
+    }
+    const customer = user.email
+      ? await prisma.customer.findFirst({ where: { email: user.email }, select: { id: true } })
+      : null;
+
+    const count = await revokeAllUserSessions({
+      userId: user.id,
+      customerId: customer?.id || null,
+      reason: 'ADMIN_REVOKED',
+    });
+
+    return sendSuccess(res, {
+      message: `Revoked ${Number(count || 0)} active session(s) for ${user.email}.`,
+      data: { revokedCount: Number(count || 0) },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * DELETE /api/admin/users/sessions/:sessionId
+ * Admin-only: revoke a single persistent session by ID.
+ */
+export const revokeSingleSessionAdmin = async (req, res, next) => {
+  try {
+    const { sessionId } = req.params;
+    if (!sessionId) {
+      return sendError(res, { message: 'Session ID is required.', statusCode: 400 });
+    }
+    const count = await revokeSessionById({ sessionId, reason: 'ADMIN_REVOKED_SESSION' });
+    return sendSuccess(res, {
+      message: count ? 'Session revoked.' : 'Session was already revoked or not found.',
+      data: { revokedCount: Number(count || 0) },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PATCH /api/admin/users/:id/status
+ * Admin-only: enable or disable a user account. Disabling revokes all sessions immediately.
+ */
+export const updateAdminUserStatus = async (req, res, next) => {
+  try {
+    const targetId = parseInt(req.params.id, 10);
+    if (Number.isNaN(targetId)) {
+      return sendError(res, { message: 'Invalid user ID.', statusCode: 400 });
+    }
+    const isDisabled = Boolean(req.body?.isDisabled);
+    if (String(req.user?.id) === String(targetId) && isDisabled) {
+      return sendError(res, {
+        message: 'You cannot disable your own admin account.',
+        statusCode: 400,
+      });
+    }
+
+    const existing = await prisma.user.findUnique({ where: { id: targetId } });
+    if (!existing) {
+      return sendError(res, { message: 'User not found.', statusCode: 404 });
+    }
+
+    await prisma.$executeRaw`
+      UPDATE users SET is_disabled = ${isDisabled ? 1 : 0}, updated_at = NOW(3)
+      WHERE id = ${targetId}
+    `;
+
+    if (isDisabled) {
+      const customer = existing.email
+        ? await prisma.customer.findFirst({ where: { email: existing.email }, select: { id: true } })
+        : null;
+      await revokeAllUserSessions({
+        userId: existing.id,
+        customerId: customer?.id || null,
+        reason: 'USER_DISABLED',
+      });
+    }
+
+    return sendSuccess(res, {
+      message: isDisabled
+        ? `Disabled ${existing.email} and revoked all active sessions.`
+        : `Re-enabled ${existing.email}.`,
+      data: { id: existing.id, email: existing.email, isDisabled },
     });
   } catch (error) {
     next(error);

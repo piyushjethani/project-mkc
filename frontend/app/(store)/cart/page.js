@@ -178,7 +178,7 @@ export default function CartPage() {
                       className="relative w-24 h-28 sm:w-[116px] sm:h-[136px] bg-[var(--line)] overflow-hidden shrink-0 block group"
                     >
                       <Image
-                        src={item.image || '/logo/brand-emblem.jpg'}
+                        src={item.image || '/logo/muskan-logo.webp'}
                         alt={item.title || item.name}
                         fill
                         unoptimized={(item.image || '').startsWith('/uploads')}

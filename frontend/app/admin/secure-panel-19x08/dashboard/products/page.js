@@ -283,7 +283,7 @@ export default function AdminProductsPage() {
                   {products.map((product) => {
                     const isNewBadge = Boolean(product.isNew || product.isNewArrival);
                     const totalStock = product.totalStock ?? 0;
-                    const primaryImg = product.primaryImage || '/logo/logo.png';
+                    const primaryImg = product.primaryImage || '/logo/muskan-logo.webp';
 
                     return (
                       <tr
@@ -429,7 +429,7 @@ export default function AdminProductsPage() {
               {products.map((product) => {
                 const isNewBadge = Boolean(product.isNew || product.isNewArrival);
                 const totalStock = product.totalStock ?? 0;
-                const primaryImg = product.primaryImage || '/logo/logo.png';
+                const primaryImg = product.primaryImage || '/logo/muskan-logo.webp';
 
                 return (
                   <div key={product.id} className="p-4 space-y-3">

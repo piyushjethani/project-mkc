@@ -335,24 +335,42 @@ export const verifyPayment = async (req, res, next) => {
       if (existingOrder) {
         finalOrder = existingOrder;
       } else {
-        const created = await persistOrderTransaction({
-          ...decoded.draft,
-          authenticatedCustomerId: decoded.authenticatedCustomerId || req.customer?.id || null,
-          frozenDeliveryCharge: decoded.draft.deliveryCharge,
-          frozenDeliverySnapshot: decoded.draft.shippingSettingsSnapshot || null,
-          status: 'CONFIRMED',
-          paymentStatus: 'PAID',
-          razorpayOrderId,
-          razorpayPaymentId,
-          razorpaySignature,
-          internalNote: `Online payment verified via Razorpay (Payment ID: ${razorpayPaymentId}).`,
-          historyNote: `Payment of ₹${Number(decoded.draft.total).toLocaleString(
-            'en-IN'
-          )} verified successfully via Razorpay (Payment ID: ${razorpayPaymentId}).`,
-        });
+        try {
+          const created = await persistOrderTransaction({
+            ...decoded.draft,
+            authenticatedCustomerId: decoded.authenticatedCustomerId || req.customer?.id || null,
+            frozenDeliveryCharge: decoded.draft.deliveryCharge,
+            frozenDeliverySnapshot: decoded.draft.shippingSettingsSnapshot || null,
+            status: 'CONFIRMED',
+            paymentStatus: 'PAID',
+            razorpayOrderId,
+            razorpayPaymentId,
+            razorpaySignature,
+            internalNote: `Online payment verified via Razorpay (Payment ID: ${razorpayPaymentId}).`,
+            historyNote: `Payment of ₹${Number(decoded.draft.total).toLocaleString(
+              'en-IN'
+            )} verified successfully via Razorpay (Payment ID: ${razorpayPaymentId}).`,
+          });
 
-        finalOrder = created.order;
-        sendOrderEmails({ order: finalOrder, items: created.items }).catch(() => {});
+          finalOrder = created.order;
+          sendOrderEmails({ order: finalOrder, items: created.items }).catch(() => {});
+        } catch (txErr) {
+          if (txErr?.code === 'P2002') {
+            const racedOrder = await prisma.order.findFirst({
+              where: {
+                OR: [{ razorpayOrderId }, { razorpayPaymentId }],
+              },
+              include: { items: true },
+            });
+            if (racedOrder) {
+              finalOrder = racedOrder;
+            } else {
+              throw txErr;
+            }
+          } else {
+            throw txErr;
+          }
+        }
       }
     } else {
       const order = orderNumber

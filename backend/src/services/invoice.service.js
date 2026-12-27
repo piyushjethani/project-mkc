@@ -51,7 +51,7 @@ export async function getOrInitStoreSettings() {
         '08',
         '98293-56967',
         '92146-33654',
-        'frontend/public/logo/brand-emblem.jpg',
+        'frontend/public/logo/muskan-logo.png',
         'frontend/public/logo/authorised-signature.png',
         ${DEFAULT_INVOICE_TERMS},
         'MC',

@@ -134,3 +134,8 @@ export function emitAdminLowStockUnreadCount(unreadCount) {
   if (!ioInstance) return;
   ioInstance.to('admin:alerts').emit('admin:low-stock-count', { unreadCount });
 }
+
+export function emitAdminNewReview(payload = {}) {
+  if (!ioInstance) return;
+  ioInstance.to('admin:alerts').emit('admin:new-review', payload);
+}

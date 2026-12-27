@@ -369,7 +369,7 @@ function TrackOrderContent() {
                     <div key={item.id} className="pt-3 first:pt-0 flex gap-4 items-center">
                       <div className="relative w-16 aspect-[3/4] rounded-[6px] overflow-hidden bg-[#FFFFFF] flex-shrink-0">
                         <Image
-                          src={item.productImage || '/logo/brand-emblem.jpg'}
+                          src={item.productImage || '/logo/muskan-logo.webp'}
                           alt={item.productTitle || item.productName}
                           fill
                           className="object-cover object-top"

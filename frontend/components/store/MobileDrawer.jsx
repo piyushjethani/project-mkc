@@ -106,12 +106,12 @@ export default function MobileDrawer({ isOpen, onClose, categories = [], festiva
               aria-label="Muskan Collection — Since 2002 Home"
               className="flex items-center gap-3 min-w-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active)] rounded-md"
             >
-              <div className="w-11 h-11 rounded-full bg-[#0A0908] border border-[var(--nav-border-strong)] overflow-hidden shrink-0 flex items-center justify-center">
+              <div className="w-11 h-11 rounded-full bg-[#FFFDF9] border border-[var(--nav-border-strong)] p-1 overflow-hidden shrink-0 flex items-center justify-center">
                 <Image
-                  src="/logo/brand-emblem.jpg"
+                  src="/logo/muskan-logo.webp"
                   alt="Muskan Collection Logo"
-                  width={44}
-                  height={44}
+                  width={900}
+                  height={747}
                   className="w-full h-full object-contain"
                 />
               </div>

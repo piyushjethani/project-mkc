@@ -101,7 +101,7 @@ async function loadFormattedCart(customerId) {
       image:
         product.images?.find((img) => img.colorId && img.colorId === variant.colorId)?.url ||
         product.images?.[0]?.url ||
-        '/logo/brand-emblem.jpg',
+        '/logo/muskan-logo.webp',
       price,
       mrp: effectiveMrp,
       quantity: validQty,

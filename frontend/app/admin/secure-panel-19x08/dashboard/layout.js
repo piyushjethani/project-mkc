@@ -50,6 +50,7 @@ import { getMe, logout } from '@/services/auth.service';
 import {
   getDashboardStats,
   getAdminLowStockNotifications,
+  getAdminReviews,
   markAdminLowStockRead,
   markAllAdminLowStockRead,
 } from '@/services/admin.service';
@@ -193,6 +194,7 @@ export default function AdminDashboardLayout({ children }) {
   });
   const [lowStockAlerts, setLowStockAlerts] = useState([]);
   const [lowStockUnreadCount, setLowStockUnreadCount] = useState(0);
+  const [newReviewCount, setNewReviewCount] = useState(0);
 
   const theme = useThemeStore((state) => state.theme);
   const mountedTheme = useThemeStore((state) => state.mounted);
@@ -247,9 +249,10 @@ export default function AdminDashboardLayout({ children }) {
         }
 
         try {
-          const [statsRes, lowStockRes] = await Promise.all([
+          const [statsRes, lowStockRes, reviewsRes] = await Promise.all([
             getDashboardStats(),
             getAdminLowStockNotifications({ limit: 20 }).catch(() => null),
+            getAdminReviews({ status: 'NEW', limit: 1 }).catch(() => null),
           ]);
           if (!active) return;
           const recentOrders = statsRes?.recentOrders || [];
@@ -266,6 +269,9 @@ export default function AdminDashboardLayout({ children }) {
           if (lowStockRes?.data) {
             setLowStockAlerts(lowStockRes.data.items || []);
             setLowStockUnreadCount(Number(lowStockRes.data.unreadCount || 0));
+          }
+          if (reviewsRes?.data?.summary) {
+            setNewReviewCount(Number(reviewsRes.data.summary.newCount || 0));
           }
         } catch { }
       } catch (err) {
@@ -322,6 +328,12 @@ export default function AdminDashboardLayout({ children }) {
       if (typeof payload?.unreadCount === 'number') {
         setLowStockUnreadCount(payload.unreadCount);
       }
+    });
+
+    socket.on('admin:new-review', (rev) => {
+      if (!active || !rev?.id) return;
+      setNewReviewCount((c) => c + 1);
+      toast.info(`New Customer Review (${rev.rating}★): ${rev.productName} by ${rev.customerName}`);
     });
 
     const intervalId = setInterval(refreshLowStock, 30000);
@@ -425,8 +437,8 @@ export default function AdminDashboardLayout({ children }) {
             <Menu className="w-5 h-5" />
           </button>
           <Link href="/admin/secure-panel-19x08/dashboard" className="flex items-center gap-2 min-w-0">
-            <div className="relative w-8 h-8 rounded-full bg-[#0A0908] border border-[var(--adm-gold)] overflow-hidden shrink-0">
-              <Image src="/logo/brand-emblem.jpg" alt="Muskan Collection Logo" fill className="object-contain" />
+            <div className="relative w-8 h-8 rounded-full bg-[#FFFDF9] border border-[var(--adm-gold)] p-0.5 overflow-hidden shrink-0 flex items-center justify-center">
+              <Image src="/logo/muskan-logo.webp" alt="Muskan Collection Logo" width={900} height={747} className="w-full h-full object-contain" />
             </div>
             <div className="flex flex-col leading-none">
               <span className="font-serif font-bold text-sm mc-brand-title tracking-wider">MUSKAN</span>
@@ -497,12 +509,13 @@ export default function AdminDashboardLayout({ children }) {
             className={`flex items-center gap-2.5 min-w-0 ${sidebarCollapsed ? 'lg:justify-center' : ''}`}
             title="Muskan Collection Admin"
           >
-            <div className="relative w-10 h-10 rounded-full bg-[#0A0908] border border-[var(--adm-gold)] overflow-hidden flex-shrink-0 shadow-xs">
+            <div className="relative w-10 h-10 rounded-full bg-[#FFFDF9] border border-[var(--adm-gold)] p-1 overflow-hidden flex-shrink-0 shadow-xs flex items-center justify-center">
               <Image
-                src="/logo/brand-emblem.jpg"
+                src="/logo/muskan-logo.webp"
                 alt="Muskan Collection Logo"
-                fill
-                className="object-contain"
+                width={900}
+                height={747}
+                className="w-full h-full object-contain"
                 priority
               />
             </div>
@@ -862,30 +875,40 @@ export default function AdminDashboardLayout({ children }) {
                                 : 'border-rose-200 bg-rose-50/70 hover:bg-rose-100/70 dark:border-rose-900/50 dark:bg-rose-950/30'
                             }`}
                           >
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
-                                {!item.isRead && (
-                                  <span className="w-2 h-2 rounded-full bg-rose-600 shrink-0" />
-                                )}
-                                <p className="font-semibold text-[var(--adm-text)] truncate">
-                                  {item.productName}
+                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                              <img
+                                src={item.productImage || '/logo/muskan-logo.webp'}
+                                alt={item.productName || 'Product'}
+                                className="w-10 h-12 rounded-lg object-cover border border-[var(--adm-border)] bg-white shrink-0"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  {!item.isRead && (
+                                    <span className="w-2 h-2 rounded-full bg-rose-600 shrink-0" />
+                                  )}
+                                  <p className="font-semibold text-[var(--adm-text)] truncate">
+                                    {item.productName}
+                                  </p>
+                                </div>
+                                <p className="text-[11px] text-[var(--adm-text-muted)] truncate mt-0.5">
+                                  ID: <span className="font-mono">{item.productId}</span> · SKU: <span className="font-mono">{item.sku}</span>
                                 </p>
-                              </div>
-                              <p className="text-[11px] text-[var(--adm-text-muted)] truncate mt-0.5">
-                                SKU: <span className="font-mono">{item.sku}</span> · {item.colorName} / {item.sizeName}
-                              </p>
-                              <div className="flex items-center gap-2 mt-1">
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white">
-                                  Qty: {item.stockQuantity}
-                                </span>
-                                <span className="text-[10px] text-[var(--adm-text-muted)]">
-                                  {new Date(item.createdAt).toLocaleString('en-IN', {
-                                    day: '2-digit',
-                                    month: 'short',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}
-                                </span>
+                                <p className="text-[11px] text-[var(--adm-text-muted)] truncate">
+                                  {item.colorName} / {item.sizeName}
+                                </p>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white">
+                                    Qty: {item.stockQuantity}
+                                  </span>
+                                  <span className="text-[10px] text-[var(--adm-text-muted)]">
+                                    {new Date(item.createdAt).toLocaleString('en-IN', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })}
+                                  </span>
+                                </div>
                               </div>
                             </div>
                             {!item.isRead && (
@@ -908,9 +931,29 @@ export default function AdminDashboardLayout({ children }) {
                   <div className="flex items-center justify-between border-b border-[var(--adm-border)] pb-2">
                     <span className="text-xs font-semibold text-[var(--adm-text)]">Store Activity</span>
                     <span className="text-[11px] text-[var(--adm-gold-ink)] font-medium">
-                      {notifications.count} updates
+                      {notifications.count + newReviewCount} updates
                     </span>
                   </div>
+
+                  {newReviewCount > 0 && (
+                    <Link
+                      href="/admin/secure-panel-19x08/dashboard/reviews"
+                      onClick={() => setNotifOpen(false)}
+                      className="flex items-center justify-between p-2 rounded-xl bg-amber-50/70 border border-amber-200 hover:bg-amber-100/70 transition-colors text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[var(--adm-text)] truncate">
+                          New Customer Reviews
+                        </p>
+                        <p className="text-[11px] text-[var(--adm-text-muted)] truncate">
+                          {newReviewCount} unread private review(s) awaiting view
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-600 text-white shrink-0">
+                        {newReviewCount}
+                      </span>
+                    </Link>
+                  )}
 
                   {notifications.orders.length === 0 && notifications.enquiries.length === 0 ? (
                     <p className="text-xs text-[var(--adm-text-muted)] py-3 text-center">

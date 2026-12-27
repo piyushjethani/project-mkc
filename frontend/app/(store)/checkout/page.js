@@ -396,7 +396,7 @@ export default function CheckoutPage() {
         currency: session.currency || 'INR',
         name: 'Muskan Collection',
         description: "Luxury Indian Women's Ethnic & Bridal Wear",
-        image: '/logo/brand-emblem.jpg',
+        image: '/logo/muskan-logo-square.png',
         order_id: session.razorpayOrderId,
         prefill: {
           name: formData.customerName.trim(),
@@ -863,7 +863,7 @@ export default function CheckoutPage() {
                   >
                     <div className="relative w-14 h-[72px] rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] shrink-0 overflow-hidden">
                       <Image
-                        src={item.image || '/logo/brand-emblem.jpg'}
+                        src={item.image || '/logo/muskan-logo.webp'}
                         alt={item.title || item.name}
                         fill
                         unoptimized={(item.image || '').startsWith('/uploads')}

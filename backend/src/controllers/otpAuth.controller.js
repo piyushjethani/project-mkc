@@ -3,7 +3,9 @@ import prisma from '../config/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { sendError, sendSuccess } from '../utils/response.js';
 import { generateToken, getCookieOptions } from '../utils/token.js';
-import { buildRegistrationConsentData } from '../utils/consent.js';
+import {
+  ensureDefaultNotificationPreferences,
+} from '../utils/consent.js';
 import {
   createAndSendOtpChallenge,
   ensureSupabaseUserForOtpAccount,
@@ -20,52 +22,12 @@ import {
   writeAuthAuditLog,
 } from '../services/otpAuth.service.js';
 
-function getRoleCookieSecret() {
-  const secret = process.env.AUTH_COOKIE_SECRET || process.env.JWT_SECRET;
-  if (secret && String(secret).trim().length >= 32) return String(secret).trim();
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('AUTH_COOKIE_SECRET or JWT_SECRET must be configured in production.');
-  }
-  return 'dev_only_auth_cookie_secret_change_me_2026_32chars';
-}
-
-function setCustomerSessionCookies(res, { accessToken, refreshToken, user, customer }) {
-  const opts = getCookieOptions();
-  if (accessToken) res.cookie('mc_access_token', accessToken, opts);
-  if (refreshToken) res.cookie('mc_refresh_token', refreshToken, opts);
-  if (customer?.id) {
-    const customerJwt = generateToken({
-      id: customer.id,
-      phone: customer.phone || null,
-      type: 'CUSTOMER',
-    });
-    res.cookie('customer_token', customerJwt, opts);
-  }
-  if (user) {
-    const roleToken = jwt.sign(
-      {
-        sub: String(user.supabaseUid || user.id),
-        id: user.id,
-        email: user.email,
-        role: user.role,
-        tokenKind: 'ROLE_COOKIE',
-      },
-      getRoleCookieSecret(),
-      { expiresIn: '7d' }
-    );
-    res.cookie('mc_role_token', roleToken, opts);
-    res.cookie('mc_customer_session', '1', { ...opts, httpOnly: false });
-  }
-}
-
-function clearCustomerSessionCookies(res) {
-  const baseOpts = { ...getCookieOptions(), maxAge: 0 };
-  res.clearCookie('mc_access_token', baseOpts);
-  res.clearCookie('mc_refresh_token', baseOpts);
-  res.clearCookie('mc_role_token', baseOpts);
-  res.clearCookie('customer_token', baseOpts);
-  res.clearCookie('mc_customer_session', { ...baseOpts, httpOnly: false });
-}
+import {
+  createPersistentSession,
+  revokeAllUserSessions,
+  setPersistentAuthCookies,
+  clearStorefrontAuthCookies,
+} from '../services/persistentSession.service.js';
 
 function resolveIdentifier(channel, { phone, email }) {
   if (channel === 'EMAIL') {
@@ -253,9 +215,16 @@ export const verifyOtp = async (req, res, next) => {
       });
     }
 
-    setCustomerSessionCookies(res, {
+    const persisted = await createPersistentSession({
+      userId: mysqlUser.id,
+      customerId: customer?.id || null,
+      req,
+    });
+
+    setPersistentAuthCookies(res, {
       accessToken: session?.access_token || null,
       refreshToken: session?.refresh_token || null,
+      persistentRefreshToken: persisted?.rawRefreshToken || null,
       user: mysqlUser,
       customer,
     });
@@ -394,39 +363,39 @@ export const registerWithOtp = async (req, res, next) => {
       ensured.authEmail
     );
 
-    const consentData = buildRegistrationConsentData({
-      emailMarketingConsent: req.body.emailMarketingConsent,
-      whatsappMarketingConsent: req.body.whatsappMarketingConsent,
-      whatsappNumber: cleanPhone || customer?.phone || null,
-      hasEmail: Boolean(cleanEmail || customer?.email),
-      source: 'REGISTRATION',
+    await prisma.$transaction(async (tx) => {
+      if (cleanPhone) {
+        await tx.user.update({
+          where: { id: mysqlUser.id },
+          data: { phone: cleanPhone, phoneVerified: true, fullName: fullName.trim() },
+        });
+      }
+      if (customer?.id) {
+        await tx.customer.update({
+          where: { id: customer.id },
+          data: {
+            ...(cleanPhone ? { phone: cleanPhone, phoneVerified: true } : {}),
+            name: fullName.trim(),
+            lastLoginAt: new Date(),
+          },
+        });
+        await ensureDefaultNotificationPreferences(customer, {
+          phone: cleanPhone || customer.phone,
+          tx,
+        });
+      }
     });
 
-    if (cleanPhone || Object.keys(consentData).length > 0) {
-      await Promise.all([
-        cleanPhone
-          ? prisma.user.update({
-              where: { id: mysqlUser.id },
-              data: { phone: cleanPhone, phoneVerified: true, fullName: fullName.trim() },
-            })
-          : Promise.resolve(),
-        customer?.id
-          ? prisma.customer.update({
-              where: { id: customer.id },
-              data: {
-                ...(cleanPhone ? { phone: cleanPhone, phoneVerified: true } : {}),
-                name: fullName.trim(),
-                lastLoginAt: new Date(),
-                ...consentData,
-              },
-            })
-          : Promise.resolve(),
-      ]);
-    }
+    const persistedReg = await createPersistentSession({
+      userId: mysqlUser.id,
+      customerId: customer?.id || null,
+      req,
+    });
 
-    setCustomerSessionCookies(res, {
+    setPersistentAuthCookies(res, {
       accessToken: session?.access_token || null,
       refreshToken: session?.refresh_token || null,
+      persistentRefreshToken: persistedReg?.rawRefreshToken || null,
       user: mysqlUser,
       customer,
     });
@@ -656,7 +625,13 @@ export const resetPasswordWithOtp = async (req, res, next) => {
       data: { consumedAt: new Date() },
     });
 
-    clearCustomerSessionCookies(res);
+    await revokeAllUserSessions({
+      userId: mysqlUser?.id || null,
+      customerId: customer?.id || null,
+      reason: 'PASSWORD_CHANGED',
+    });
+
+    clearStorefrontAuthCookies(res);
 
     await writeAuthAuditLog({
       eventType: 'PASSWORD_RESET_OTP_COMPLETED',

@@ -366,6 +366,51 @@ export async function processCourierWebhook(rawBody) {
 
   const previousStatus = order.status;
 
+  // Guard against out-of-order delayed webhooks regressing terminal/later statuses
+  const SHIPMENT_STAGE_RANK = {
+    PENDING: 0,
+    SHIPMENT_CREATED: 1,
+    PICKUP_SCHEDULED: 2,
+    PICKED_UP: 3,
+    IN_TRANSIT: 4,
+    OUT_FOR_DELIVERY: 5,
+    DELIVERY_FAILED: 5,
+    RTO_INITIATED: 6,
+    RTO_DELIVERED: 7,
+    DELIVERED: 8,
+    CANCELLED: 8,
+  };
+  const prevRank = SHIPMENT_STAGE_RANK[String(order.shipmentStatus || '').toUpperCase()] ?? 0;
+  const nextRank = SHIPMENT_STAGE_RANK[String(mapped.shipmentStatus || '').toUpperCase()] ?? 0;
+  const isTerminalOrder = previousStatus === 'DELIVERED' || previousStatus === 'CANCELLED';
+  const isOutOfOrder =
+    (isTerminalOrder && mapped.orderStatus !== previousStatus) ||
+    (nextRank > 0 && prevRank > 0 && nextRank < prevRank);
+
+  if (isOutOfOrder) {
+    await prisma.shipmentTrackingEvent.create({
+      data: {
+        orderId: order.id,
+        awbNumber: awb ? String(awb) : order.awbCode || null,
+        status: mapped.shipmentStatus,
+        location: scanLocation,
+        courierRemarks: `[Out-of-order ignored] ${scanNote}`,
+        source: 'WEBHOOK',
+        eventDate,
+      },
+    }).catch(() => {});
+
+    return {
+      matched: true,
+      outOfOrderIgnored: true,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      shipmentStatus: order.shipmentStatus,
+      awbCode: order.awbCode,
+      location: scanLocation,
+    };
+  }
+
   const updatedOrder = await prisma.$transaction(async (tx) => {
     // Restore inventory on full cancellation/RTO delivered
     if (mapped.orderStatus === 'CANCELLED' && previousStatus !== 'CANCELLED') {

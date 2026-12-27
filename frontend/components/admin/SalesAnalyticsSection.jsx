@@ -1000,7 +1000,7 @@ export default function SalesAnalyticsSection({ standalone = false }) {
 
                       <div className="relative w-12 h-14 rounded-lg overflow-hidden bg-slate-100 dark:bg-[var(--bg2)] border border-slate-200 dark:border-[var(--line)] shrink-0">
                         <Image
-                          src={item.imageUrl || '/logo/brand-emblem.jpg'}
+                          src={item.imageUrl || '/logo/muskan-logo.webp'}
                           alt={item.name}
                           fill
                           unoptimized={String(item.imageUrl || '').startsWith('/uploads')}

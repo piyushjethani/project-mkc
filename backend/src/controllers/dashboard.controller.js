@@ -171,7 +171,7 @@ export const getDashboardStats = async (req, res, next) => {
         topProducts: topProducts.map((p) => ({
           ...p,
           basePrice: Number(p.basePrice),
-          imageUrl: p.images?.[0]?.url || '/logo/logo.png',
+          imageUrl: p.images?.[0]?.url || '/logo/muskan-logo.webp',
         })),
         activeFestivals,
         recentEnquiries,

@@ -112,3 +112,21 @@ export const deleteCustomerAccountApi = async (payload) => {
   setSessionFlagCookie(false);
   return res;
 };
+
+// Private Customer Reviews (My Orders -> Admin Only)
+export const getMyReviews = async () => {
+  const res = await api.get('/reviews/my');
+  return res.data?.reviews || res.reviews || [];
+};
+
+export const uploadReviewImage = async (file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await api.post('/reviews/upload-image', formData);
+  return res.data;
+};
+
+export const submitPrivateReview = async (payload) => {
+  const res = await api.post('/reviews', payload);
+  return res.data;
+};

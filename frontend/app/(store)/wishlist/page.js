@@ -39,7 +39,7 @@ export default function WishlistPage() {
       name: product.name || product.title,
       slug: product.slug,
       price: variant.priceOverride || product.basePrice,
-      image: product.primaryImage?.url || product.images?.[0]?.url || '/logo/brand-emblem.jpg',
+      image: product.primaryImage?.url || product.images?.[0]?.url || '/logo/muskan-logo.webp',
       colorId: variant.colorId || '',
       sizeId: variant.sizeId || '',
       sizeName: variant.size?.name || 'Standard',
@@ -130,7 +130,7 @@ export default function WishlistPage() {
         {/* Wishlist Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
           {items.map((product) => {
-            const primaryImg = product.primaryImage?.url || product.images?.[0]?.url || '/logo/brand-emblem.jpg';
+            const primaryImg = product.primaryImage?.url || product.images?.[0]?.url || '/logo/muskan-logo.webp';
             const price = product.basePrice || product.price || 0;
             const originalPrice = product.mrp || product.originalPrice || 0;
             const discountPercent = originalPrice > price

@@ -72,6 +72,7 @@ export async function middleware(request) {
 
   const supabaseToken = request.cookies.get('mc_access_token')?.value;
   const supabaseRefreshToken = request.cookies.get('mc_refresh_token')?.value;
+  const persistRefreshToken = request.cookies.get('mc_persist_refresh')?.value;
   const signedRoleCookie = request.cookies.get('mc_role_token')?.value;
   const legacyAdminToken = request.cookies.get('token')?.value;
   const customerJwt = request.cookies.get('customer_token')?.value;
@@ -83,14 +84,14 @@ export async function middleware(request) {
   // Verify legacy admin JWT signature with JWT_SECRET (never trust unsigned payloads)
   const verifiedLegacyAdminPayload = legacyAdminToken
     ? await verifySignedEdgeToken(
-        legacyAdminToken,
-        process.env.JWT_SECRET || process.env.AUTH_COOKIE_SECRET
-      )
+      legacyAdminToken,
+      process.env.JWT_SECRET || process.env.AUTH_COOKIE_SECRET
+    )
     : null;
   const hasValidLegacyAdminToken = Boolean(
     verifiedLegacyAdminPayload?.id &&
-      verifiedLegacyAdminPayload?.type !== 'CUSTOMER' &&
-      verifiedLegacyAdminPayload?.tokenKind !== 'ROLE_COOKIE'
+    verifiedLegacyAdminPayload?.type !== 'CUSTOMER' &&
+    verifiedLegacyAdminPayload?.tokenKind !== 'ROLE_COOKIE'
   );
 
   const supabaseTokenPayload = supabaseToken ? decodeJwtPayload(supabaseToken) : null;
@@ -98,14 +99,15 @@ export async function middleware(request) {
     supabaseTokenPayload?.exp && supabaseTokenPayload.exp * 1000 > Date.now()
   );
   const hasSupabaseAuth = Boolean(
-    verifiedRolePayload && (hasFreshSupabaseJwt || Boolean(supabaseRefreshToken))
+    verifiedRolePayload &&
+    (hasFreshSupabaseJwt || Boolean(supabaseRefreshToken) || Boolean(persistRefreshToken))
   );
 
   const verifiedCustomerPayload = customerJwt
     ? await verifySignedEdgeToken(
-        customerJwt,
-        process.env.JWT_SECRET || process.env.AUTH_COOKIE_SECRET
-      )
+      customerJwt,
+      process.env.JWT_SECRET || process.env.AUTH_COOKIE_SECRET
+    )
     : null;
   const hasValidCustomerJwt = Boolean(
     verifiedCustomerPayload?.type === 'CUSTOMER' && verifiedCustomerPayload?.id
@@ -113,7 +115,8 @@ export async function middleware(request) {
 
   const isAdmin =
     (hasSupabaseAuth && verifiedRolePayload?.role === 'admin') || hasValidLegacyAdminToken;
-  const isAuthenticatedUser = hasSupabaseAuth || hasValidCustomerJwt;
+  const isAuthenticatedUser =
+    hasSupabaseAuth || hasValidCustomerJwt || Boolean(persistRefreshToken);
 
   // 1. Block all legacy /admin/* URLs (must return 404 and never leak secret admin path)
   const isSecretAdminPath =

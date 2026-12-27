@@ -34,7 +34,33 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Response interceptor to unwrap data and normalize errors
+let inFlightRefresh = null;
+
+async function refreshPersistentSession() {
+  if (!inFlightRefresh) {
+    inFlightRefresh = axios
+      .post(
+        `${api.defaults.baseURL}/auth/refresh`,
+        {},
+        { withCredentials: true }
+      )
+      .then((res) => {
+        const nextToken = res?.data?.data?.accessToken;
+        if (nextToken) {
+          setApiAccessToken(nextToken);
+        } else {
+          setApiAccessToken(null);
+        }
+        return res;
+      })
+      .finally(() => {
+        inFlightRefresh = null;
+      });
+  }
+  return inFlightRefresh;
+}
+
+// Response interceptor to unwrap data, silently renew expired access tokens, and normalize errors
 api.interceptors.response.use(
   (response) => {
     if (response.data && response.data.success !== undefined) {
@@ -42,7 +68,32 @@ api.interceptors.response.use(
     }
     return response.data;
   },
-  (error) => {
+  async (error) => {
+    const originalRequest = error?.config;
+    const status = error?.response?.status;
+    const reqUrl = String(originalRequest?.url || '');
+    const skipRefresh =
+      !originalRequest ||
+      originalRequest._retry ||
+      reqUrl.includes('/auth/login') ||
+      reqUrl.includes('/auth/register') ||
+      reqUrl.includes('/auth/refresh') ||
+      reqUrl.includes('/auth/logout') ||
+      reqUrl.includes('/admin-auth/');
+
+    if (status === 401 && !skipRefresh) {
+      originalRequest._retry = true;
+      try {
+        await refreshPersistentSession();
+        if (originalRequest.headers?.Authorization) {
+          delete originalRequest.headers.Authorization;
+        }
+        return api(originalRequest);
+      } catch {
+        // Refresh failed or session revoked — fall through to normalized error
+      }
+    }
+
     const errorMsg =
       error.response?.data?.message ||
       error.message ||

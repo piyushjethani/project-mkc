@@ -836,7 +836,7 @@ export default function AdminHomepageManagementPage() {
                       const img =
                         item.product?.images?.[0]?.url ||
                         item.customImageUrl ||
-                        '/logo/brand-emblem.jpg';
+                        '/logo/muskan-logo.webp';
                       const title = item.product?.name || item.customTitle || 'Item';
                       const sub = item.product
                         ? `${item.product.sku} · ${formatINR(item.product.basePrice)}`

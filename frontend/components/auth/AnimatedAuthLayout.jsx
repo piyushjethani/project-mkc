@@ -119,13 +119,13 @@ export default function AnimatedAuthLayout({
                 transition={{ duration: 0.5, delay: 0.1 }}
                 className="flex items-center gap-3.5"
               >
-                <div className="relative w-12 h-12 rounded-full border border-[#D4AF37] bg-[#0A0908] overflow-hidden shrink-0 shadow-[0_0_24px_rgba(212,175,55,0.25)]">
+                <div className="relative w-12 h-12 rounded-full border border-[#D4AF37] bg-[#FFFDF9] p-1 overflow-hidden shrink-0 shadow-[0_0_24px_rgba(212,175,55,0.25)] flex items-center justify-center">
                   <Image
-                    src="/logo/brand-emblem.jpg"
+                    src="/logo/muskan-logo.webp"
                     alt="Muskan Collection"
-                    fill
-                    sizes="48px"
-                    className="object-contain"
+                    width={900}
+                    height={747}
+                    className="w-full h-full object-contain"
                     priority
                   />
                 </div>
@@ -186,13 +186,13 @@ export default function AnimatedAuthLayout({
             >
               {/* Mobile Compact Brand Lockup */}
               <div className="lg:hidden flex items-center gap-3 pb-4 border-b border-[var(--border)]">
-                <div className="relative w-10 h-10 rounded-full border border-[#D4AF37] bg-[#0A0908] overflow-hidden shrink-0">
+                <div className="relative w-10 h-10 rounded-full border border-[#D4AF37] bg-[#FFFDF9] p-1 overflow-hidden shrink-0 flex items-center justify-center">
                   <Image
-                    src="/logo/brand-emblem.jpg"
+                    src="/logo/muskan-logo.webp"
                     alt="Muskan Collection"
-                    fill
-                    sizes="40px"
-                    className="object-contain"
+                    width={900}
+                    height={747}
+                    className="w-full h-full object-contain"
                   />
                 </div>
                 <div>

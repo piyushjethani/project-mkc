@@ -12,8 +12,11 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Star,
+  CheckCircle2,
 } from 'lucide-react';
 import DownloadInvoiceButton from '@/components/invoice/DownloadInvoiceButton';
+import WriteReviewModal from './WriteReviewModal';
 import { formatINR } from '@/lib/utils';
 import {
   formatDateIN,
@@ -33,8 +36,12 @@ export default function OrderDetailsView({
   onBuyAgain = null,
   reordering = false,
   onReturnExchange = null,
+  reviewedKeys = null,
+  onReviewSubmitted = null,
 }) {
   const [reorderingItemId, setReorderingItemId] = useState(null);
+  const [reviewTargetItem, setReviewTargetItem] = useState(null);
+  const [localReviewedKeys, setLocalReviewedKeys] = useState(() => new Set());
 
   if (!order) return null;
 
@@ -307,12 +314,46 @@ export default function OrderDetailsView({
                       <span>Buy Again</span>
                     </button>
                   )}
+
+                  {(order?.status === 'DELIVERED' ||
+                    String(order?.shipmentStatus || '').toUpperCase() === 'DELIVERED') &&
+                    item.productId && (
+                    (reviewedKeys?.has(`${order.id}::${item.productId}`) ||
+                      localReviewedKeys.has(`${order.id}::${item.productId}`)) ? (
+                      <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 text-xs font-semibold">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Review Submitted</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setReviewTargetItem(item)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#B69A69]/60 bg-[#FAF7F2] hover:bg-[#F3EDE0] text-[#78172F] dark:bg-[#2A2218] dark:hover:bg-[#362C20] dark:text-[#F1D88A] dark:border-[#B69A69]/40 text-xs font-semibold transition-colors"
+                      >
+                        <Star className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <span>Write Review</span>
+                      </button>
+                    )
+                  )}
                 </div>
               </div>
             );
           })}
         </div>
       </div>
+
+      {reviewTargetItem && (
+        <WriteReviewModal
+          isOpen={Boolean(reviewTargetItem)}
+          onClose={() => setReviewTargetItem(null)}
+          order={order}
+          item={reviewTargetItem}
+          onSubmitted={(rev) => {
+            setLocalReviewedKeys((prev) => new Set([...prev, `${rev.orderId}::${rev.productId}`]));
+            if (typeof onReviewSubmitted === 'function') onReviewSubmitted(rev);
+          }}
+        />
+      )}
 
       {/* Sections C & F: Shipping Address, Billing Address & Payment Summary */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

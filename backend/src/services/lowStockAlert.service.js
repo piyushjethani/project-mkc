@@ -64,6 +64,14 @@ export async function resolveAdminAlertRecipients() {
   return Array.from(recipients);
 }
 
+function resolvePublicImageUrl(rawUrl) {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return null;
+  if (/^https?:\/\//i.test(clean)) return clean;
+  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  return `${frontendUrl}${clean.startsWith('/') ? '' : '/'}${clean}`;
+}
+
 export function buildLowStockEmailContent(notification) {
   const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
   const targetPath =
@@ -79,6 +87,7 @@ export function buildLowStockEmailContent(notification) {
   const colorName = escapeHtml(notification.colorName);
   const qty = Number(notification.stockQuantity ?? 0);
   const threshold = Number(notification.threshold ?? LOW_STOCK_THRESHOLD);
+  const productImageUrl = resolvePublicImageUrl(notification.productImage);
 
   const html = `
     <!DOCTYPE html>
@@ -106,33 +115,46 @@ export function buildLowStockEmailContent(notification) {
             </p>
 
             <div style="background:#FDF8FA;border:1px solid #F3DCE3;border-radius:10px;padding:16px 18px;margin-bottom:22px;">
-              <p style="margin:0 0 10px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#78172F;">
+              <p style="margin:0 0 12px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#78172F;">
                 Product Details
               </p>
               <table style="width:100%;border-collapse:collapse;font-size:13px;">
                 <tr>
-                  <td style="padding:6px 0;color:#6B535D;width:44%;">Product Name:</td>
-                  <td style="padding:6px 0;font-weight:700;color:#1F1619;">${productName}</td>
-                </tr>
-                <tr>
-                  <td style="padding:6px 0;color:#6B535D;">Product SKU:</td>
-                  <td style="padding:6px 0;font-family:monospace;font-weight:700;color:#1F1619;">${sku}</td>
-                </tr>
-                <tr>
-                  <td style="padding:6px 0;color:#6B535D;">Size:</td>
-                  <td style="padding:6px 0;font-weight:600;color:#1F1619;">${sizeName}</td>
-                </tr>
-                <tr>
-                  <td style="padding:6px 0;color:#6B535D;">Color:</td>
-                  <td style="padding:6px 0;font-weight:600;color:#1F1619;">${colorName}</td>
-                </tr>
-                <tr>
-                  <td style="padding:6px 0;color:#6B535D;">Available Quantity:</td>
-                  <td style="padding:6px 0;font-weight:700;color:#E11D48;">${qty}</td>
-                </tr>
-                <tr>
-                  <td style="padding:6px 0;color:#6B535D;">Low Stock Threshold:</td>
-                  <td style="padding:6px 0;font-weight:600;color:#1F1619;">${threshold}</td>
+                  ${
+                    productImageUrl
+                      ? `<td style="width:96px;vertical-align:top;padding-right:14px;">
+                           <img src="${escapeHtml(productImageUrl)}" alt="${productName}" width="84" height="106" style="display:block;width:84px;height:106px;object-fit:cover;border-radius:8px;border:1px solid #F3DCE3;background:#FFFFFF;" />
+                         </td>`
+                      : ''
+                  }
+                  <td style="vertical-align:top;">
+                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                      <tr>
+                        <td style="padding:5px 0;color:#6B535D;width:44%;">Product Name:</td>
+                        <td style="padding:5px 0;font-weight:700;color:#1F1619;">${productName}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:5px 0;color:#6B535D;">Product SKU:</td>
+                        <td style="padding:5px 0;font-family:monospace;font-weight:700;color:#1F1619;">${sku}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:5px 0;color:#6B535D;">Size:</td>
+                        <td style="padding:5px 0;font-weight:600;color:#1F1619;">${sizeName}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:5px 0;color:#6B535D;">Color:</td>
+                        <td style="padding:5px 0;font-weight:600;color:#1F1619;">${colorName}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:5px 0;color:#6B535D;">Available Quantity:</td>
+                        <td style="padding:5px 0;font-weight:700;color:#E11D48;">${qty}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:5px 0;color:#6B535D;">Low Stock Threshold:</td>
+                        <td style="padding:5px 0;font-weight:600;color:#1F1619;">${threshold}</td>
+                      </tr>
+                    </table>
+                  </td>
                 </tr>
               </table>
             </div>
@@ -172,6 +194,7 @@ export function buildLowStockEmailContent(notification) {
     `- Color: ${notification.colorName}`,
     `- Available Quantity: ${qty}`,
     `- Low Stock Threshold: ${threshold}`,
+    ...(productImageUrl ? [`- Product Image: ${productImageUrl}`] : []),
     '',
     'Please update the inventory and restock this product as soon as possible to avoid running out of stock.',
     '',
@@ -190,9 +213,26 @@ export function buildLowStockEmailContent(notification) {
  */
 export async function sendLowStockAlertEmail(notificationId, { retryOnFailure = true } = {}) {
   try {
-    const notification = await prisma.adminLowStockNotification.findUnique({
+    const notificationRow = await prisma.adminLowStockNotification.findUnique({
       where: { id: notificationId },
+      include: {
+        product: {
+          select: {
+            images: {
+              take: 1,
+              orderBy: [{ isPrimary: 'desc' }, { displayOrder: 'asc' }],
+              select: { url: true },
+            },
+          },
+        },
+      },
     });
+    const notification = notificationRow
+      ? {
+          ...notificationRow,
+          productImage: notificationRow.product?.images?.[0]?.url || null,
+        }
+      : null;
     if (!notification || notification.emailStatus === 'SENT') {
       return { skipped: true, reason: 'already_sent_or_missing' };
     }
@@ -310,6 +350,11 @@ export async function evaluateLowStockForVariants(variantIds = []) {
               sku: true,
               status: true,
               deletedAt: true,
+              images: {
+                take: 1,
+                orderBy: [{ isPrimary: 'desc' }, { displayOrder: 'asc' }],
+                select: { url: true },
+              },
             },
           },
           color: { select: { name: true } },
@@ -378,8 +423,9 @@ export async function evaluateLowStockForVariants(variantIds = []) {
         },
       });
 
+      const productImage = variant.product?.images?.[0]?.url || null;
       const unreadCount = await getAdminLowStockUnreadCount().catch(() => 1);
-      emitAdminLowStockNotification(notification);
+      emitAdminLowStockNotification({ ...notification, productImage });
       emitAdminLowStockUnreadCount(unreadCount);
 
       // Fire email asynchronously without blocking caller/checkout
@@ -411,21 +457,88 @@ export async function getAdminLowStockUnreadCount() {
   });
 }
 
+async function syncExistingLowStockVariants() {
+  const unalerted = await prisma.productVariant.findMany({
+    where: {
+      stock: { lt: LOW_STOCK_THRESHOLD },
+      lowStockAlertActive: false,
+      product: { deletedAt: null },
+    },
+    take: 50,
+    include: {
+      product: { select: { id: true, name: true, sku: true } },
+      color: { select: { name: true } },
+      size: { select: { name: true } },
+    },
+  });
+
+  for (const variant of unalerted) {
+    const claimed = await prisma.productVariant.updateMany({
+      where: {
+        id: variant.id,
+        lowStockAlertActive: false,
+        stock: { lt: LOW_STOCK_THRESHOLD },
+      },
+      data: {
+        lowStockAlertActive: true,
+        lowStockAlertTriggeredAt: new Date(),
+      },
+    });
+    if (claimed.count === 0) continue;
+
+    await prisma.adminLowStockNotification.create({
+      data: {
+        variantId: variant.id,
+        productId: variant.product.id,
+        productName: variant.product.name,
+        sku: variant.sku,
+        colorName: variant.color?.name || 'Default',
+        sizeName: variant.size?.name || 'Free Size',
+        stockQuantity: variant.stock,
+        threshold: LOW_STOCK_THRESHOLD,
+        isRead: false,
+        emailStatus: 'SKIPPED',
+        targetUrl: `/admin/secure-panel-19x08/dashboard/inventory?search=${encodeURIComponent(variant.sku)}`,
+      },
+    });
+  }
+}
+
 export async function listAdminLowStockNotifications({ limit = 25, unreadOnly = false } = {}) {
+  await syncExistingLowStockVariants().catch(() => {});
+
   const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 25, 1), 100);
   const where = {
     product: { deletedAt: null },
     ...(unreadOnly ? { isRead: false } : {}),
   };
 
-  const [items, unreadCount] = await Promise.all([
+  const [rawItems, unreadCount] = await Promise.all([
     prisma.adminLowStockNotification.findMany({
       where,
       orderBy: { createdAt: 'desc' },
       take: safeLimit,
+      include: {
+        product: {
+          select: {
+            sku: true,
+            images: {
+              take: 1,
+              orderBy: [{ isPrimary: 'desc' }, { displayOrder: 'asc' }],
+              select: { url: true },
+            },
+          },
+        },
+      },
     }),
     getAdminLowStockUnreadCount(),
   ]);
+
+  const items = rawItems.map(({ product, ...rest }) => ({
+    ...rest,
+    productSku: product?.sku || null,
+    productImage: product?.images?.[0]?.url || null,
+  }));
 
   return { items, unreadCount };
 }

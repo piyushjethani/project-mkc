@@ -1,7 +1,15 @@
 import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { generateToken, getCookieOptions } from '../utils/token.js';
-import { buildRegistrationConsentData } from '../utils/consent.js';
+import { getDefaultNotificationPreferences } from '../utils/consent.js';
+import {
+  PERSIST_REFRESH_COOKIE,
+  clearStorefrontAuthCookies,
+  createPersistentSession,
+  revokeAllUserSessions,
+  revokeSessionByToken,
+  setPersistentAuthCookies,
+} from '../services/persistentSession.service.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { uploadMediaDirect } from './media.controller.js';
 import {
@@ -50,8 +58,6 @@ export const registerCustomer = async (req, res, next) => {
       phone,
       email,
       password,
-      emailMarketingConsent = false,
-      whatsappMarketingConsent = false,
     } = req.body;
 
     const cleanName = String(name || '').trim();
@@ -111,32 +117,37 @@ export const registerCustomer = async (req, res, next) => {
 
     const passwordHash = await bcrypt.hash(String(password), 12);
 
-    const consentData = buildRegistrationConsentData({
-      emailMarketingConsent,
-      whatsappMarketingConsent,
-      whatsappNumber: cleanPhone,
-      hasEmail: Boolean(cleanEmail),
-      source: 'REGISTRATION',
+    const customer = await prisma.$transaction(async (tx) => {
+      return tx.customer.create({
+        data: {
+          name: cleanName,
+          phone: cleanPhone,
+          email: cleanEmail,
+          passwordHash,
+          lastLoginAt: new Date(),
+          ...getDefaultNotificationPreferences({ phone: cleanPhone }),
+        },
+        select: SAFE_CUSTOMER_SELECT,
+      });
     });
 
-    const customer = await prisma.customer.create({
-      data: {
-        name: cleanName,
-        phone: cleanPhone,
-        email: cleanEmail,
-        passwordHash,
-        lastLoginAt: new Date(),
-        ...consentData,
+    const token = generateToken(
+      {
+        id: customer.id,
+        phone: customer.phone,
+        type: 'CUSTOMER',
       },
-      select: SAFE_CUSTOMER_SELECT,
-    });
+      '30m'
+    );
 
-    const token = generateToken({
-      id: customer.id,
-      phone: customer.phone,
-      type: 'CUSTOMER',
+    const persisted = await createPersistentSession({
+      customerId: customer.id,
+      req,
     });
-
+    setPersistentAuthCookies(res, {
+      persistentRefreshToken: persisted?.rawRefreshToken || null,
+      customer,
+    });
     res.cookie('customer_token', token, getCookieOptions());
 
     return sendSuccess(res, {
@@ -198,12 +209,23 @@ export const loginCustomer = async (req, res, next) => {
       select: SAFE_CUSTOMER_SELECT,
     });
 
-    const token = generateToken({
-      id: updated.id,
-      phone: updated.phone,
-      type: 'CUSTOMER',
-    });
+    const token = generateToken(
+      {
+        id: updated.id,
+        phone: updated.phone,
+        type: 'CUSTOMER',
+      },
+      '30m'
+    );
 
+    const persisted = await createPersistentSession({
+      customerId: updated.id,
+      req,
+    });
+    setPersistentAuthCookies(res, {
+      persistentRefreshToken: persisted?.rawRefreshToken || null,
+      customer: updated,
+    });
     res.cookie('customer_token', token, getCookieOptions());
 
     return sendSuccess(res, {
@@ -223,15 +245,13 @@ export const loginCustomer = async (req, res, next) => {
  * Clear customer_token cookie
  */
 export const logoutCustomer = async (req, res) => {
-  const clearOpts = {
-    ...getCookieOptions(),
-    maxAge: 0,
-  };
-  res.clearCookie('customer_token', clearOpts);
-  res.clearCookie('mc_access_token', clearOpts);
-  res.clearCookie('mc_refresh_token', clearOpts);
-  res.clearCookie('mc_role_token', clearOpts);
-  res.clearCookie('mc_customer_session', { ...clearOpts, httpOnly: false });
+  const rawRefresh = req.cookies?.[PERSIST_REFRESH_COOKIE];
+  if (rawRefresh) {
+    await revokeSessionByToken({ rawRefreshToken: rawRefresh, reason: 'USER_LOGOUT' }).catch(
+      () => {}
+    );
+  }
+  clearStorefrontAuthCookies(res);
 
   return sendSuccess(res, {
     message: 'Signed out successfully.',

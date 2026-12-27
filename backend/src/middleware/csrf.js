@@ -23,6 +23,7 @@ function hasAuthCookie(req) {
   return Boolean(
     c.mc_access_token ||
       c.mc_refresh_token ||
+      c.mc_persist_refresh ||
       c.customer_token ||
       c.token ||
       c.mc_role_token ||

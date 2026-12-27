@@ -35,7 +35,7 @@ function resolveLogoFile(logoPath) {
   const candidates = [
     logoPath,
     path.resolve(REPO_ROOT, String(logoPath || '').replace(/^\/+/, '')),
-    path.resolve(REPO_ROOT, 'frontend/public/logo/brand-emblem.jpg'),
+    path.resolve(REPO_ROOT, 'frontend/public/logo/muskan-logo.png'),
   ].filter(Boolean);
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
@@ -62,14 +62,24 @@ export async function sendOrderEmails({ order, items = [] }) {
   )}&phone=${encodeURIComponent(order.customerPhone || '')}`;
 
   let recipientEmail = order.customerEmail || order.customer?.email || null;
-  if (!recipientEmail && order.customerId) {
+  let customerAllowsOrderEmail = order.customer?.notifyEmailOrders !== false;
+  if (order.customerId) {
     try {
       const cust = await prisma.customer.findUnique({
         where: { id: order.customerId },
-        select: { email: true },
+        select: { email: true, notifyEmailOrders: true },
       });
-      recipientEmail = cust?.email || null;
+      if (!recipientEmail) {
+        recipientEmail = cust?.email || null;
+      }
+      if (cust && cust.notifyEmailOrders === false) {
+        customerAllowsOrderEmail = false;
+      }
     } catch {}
+  }
+  if (!customerAllowsOrderEmail) {
+    console.log(`[Email] Customer opted out of order emails for order ${order.orderNumber}. Skipping customer email.`);
+    recipientEmail = null;
   }
 
   const itemsListHtml = (items || [])

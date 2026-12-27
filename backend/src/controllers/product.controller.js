@@ -893,7 +893,7 @@ export const getAdminProducts = async (req, res, next) => {
 
     const formattedProducts = products.map((p) => {
       const totalStock = p.variants.reduce((sum, v) => sum + (v.stock || 0), 0);
-      const primaryImage = p.images.find((img) => img.isPrimary)?.url || p.images[0]?.url || '/logo/logo.png';
+      const primaryImage = p.images.find((img) => img.isPrimary)?.url || p.images[0]?.url || '/logo/muskan-logo.webp';
 
       return {
         id: p.id,

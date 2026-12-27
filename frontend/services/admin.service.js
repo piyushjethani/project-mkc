@@ -439,8 +439,9 @@ export const getAdminReviews = async (params = {}) => {
   return res;
 };
 
-export const updateAdminReview = async (id, isApproved) => {
-  const res = await api.patch(`/admin/reviews/${id}`, { isApproved });
+export const updateAdminReview = async (id, payload) => {
+  const body = typeof payload === 'object' && payload !== null ? payload : { status: payload };
+  const res = await api.patch(`/admin/reviews/${id}`, body);
   return res.data;
 };
 

@@ -399,7 +399,7 @@ export async function computeSalesAnalytics(query = {}) {
           sku: item.productSku || '',
           slug: item.product?.slug || '',
           categoryName: catName,
-          imageUrl: item.product?.images?.[0]?.url || item.productImage || '/logo/brand-emblem.jpg',
+          imageUrl: item.product?.images?.[0]?.url || item.productImage || '/logo/muskan-logo.webp',
           quantitySold: 0,
           revenue: 0,
           orderIds: new Set(),

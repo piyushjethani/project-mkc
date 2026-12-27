@@ -700,7 +700,7 @@ export default function AdminOrdersPage() {
                       <div key={item.id} className="p-3 flex items-center gap-3">
                         <div className="relative w-12 h-16 rounded-md overflow-hidden bg-blush/30 border border-rose-light flex-shrink-0">
                           <Image
-                            src={item.productImage || '/logo/brand-emblem.jpg'}
+                            src={item.productImage || '/logo/muskan-logo.webp'}
                             alt={item.productName}
                             fill
                             className="object-cover"

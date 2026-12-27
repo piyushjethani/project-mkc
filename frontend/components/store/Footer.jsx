@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import {
   MapPin,
@@ -76,7 +77,26 @@ export default function Footer({ settings }) {
                 </form>
               </div>
 
-              <div className="pt-4 space-y-1.5">
+              <div className="pt-4 space-y-2.5">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-[#FFFDF9] border border-[rgba(212,175,55,0.45)] p-1.5 shrink-0 flex items-center justify-center shadow-[0_2px_12px_rgba(212,175,55,0.18)]">
+                    <Image
+                      src="/logo/muskan-logo.webp"
+                      alt={`${shopName} Logo`}
+                      width={900}
+                      height={747}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div>
+                    <p className="font-serif text-sm font-semibold tracking-[0.16em] uppercase text-[#D4AF37]">
+                      {shopName}
+                    </p>
+                    <p className="text-[11px] tracking-[0.22em] uppercase text-[#A9A195]">
+                      Since 2002 · Bhilwara
+                    </p>
+                  </div>
+                </div>
                 <p className="font-serif italic text-lg text-[#FFFFFF]">
                   &ldquo;{tagline}&rdquo;
                 </p>

@@ -34,8 +34,8 @@ function RegisterPageContent() {
   const register = useAuthStore((s) => s.register);
   const completeOtpAuthSession = useAuthStore((s) => s.completeOtpAuthSession);
 
-  // 'whatsapp' | 'email'
-  const [regMode, setRegMode] = useState('whatsapp');
+  // 'email' | 'whatsapp'
+  const [regMode, setRegMode] = useState('email');
   const [otpStep, setOtpStep] = useState('input'); // 'input' | 'verify'
   const [otpCode, setOtpCode] = useState('');
   const [otpBanner, setOtpBanner] = useState('');
@@ -50,8 +50,6 @@ function RegisterPageContent() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [verificationSent, setVerificationSent] = useState(false);
-  const [emailMarketingConsent, setEmailMarketingConsent] = useState(false);
-  const [whatsappMarketingConsent, setWhatsappMarketingConsent] = useState(false);
 
   useEffect(() => {
     if (resendCooldown <= 0) return undefined;
@@ -93,8 +91,6 @@ function RegisterPageContent() {
         phone: cleanPhone,
         password,
         confirmPassword,
-        emailMarketingConsent,
-        whatsappMarketingConsent,
       });
 
       if (data?.requiresEmailVerification) {
@@ -183,8 +179,6 @@ function RegisterPageContent() {
         email: email.trim().toLowerCase() || undefined,
         password: password || undefined,
         otp: cleanOtp,
-        emailMarketingConsent: Boolean(email.trim() && emailMarketingConsent),
-        whatsappMarketingConsent,
       });
 
       await completeOtpAuthSession(res?.data);
@@ -258,6 +252,21 @@ function RegisterPageContent() {
               <button
                 type="button"
                 onClick={() => {
+                  setRegMode('email');
+                  setErrorMsg('');
+                }}
+                className={`py-2.5 px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-all ${
+                  regMode === 'email'
+                    ? 'bg-[#FFFFFF] dark:bg-[#1C1A17] text-[#0F172A] dark:text-[#F5F1EA] font-semibold shadow-sm'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
+                }`}
+              >
+                <Mail className="w-3.5 h-3.5 shrink-0" />
+                <span>Email &amp; Password</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   setRegMode('whatsapp');
                   setOtpStep('input');
                   setErrorMsg('');
@@ -270,21 +279,6 @@ function RegisterPageContent() {
               >
                 <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <span>WhatsApp OTP</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRegMode('email');
-                  setErrorMsg('');
-                }}
-                className={`py-2.5 px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-all ${
-                  regMode === 'email'
-                    ? 'bg-[#FFFFFF] dark:bg-[#1C1A17] text-[#0F172A] dark:text-[#F5F1EA] font-semibold shadow-sm'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
-                }`}
-              >
-                <Mail className="w-3.5 h-3.5 shrink-0" />
-                <span>Email &amp; Password</span>
               </button>
             </div>
 
@@ -394,35 +388,6 @@ function RegisterPageContent() {
                       </button>
                     </div>
                     {password && <PasswordStrengthMeter password={password} />}
-                  </div>
-
-                  {/* Explicit Marketing Consent */}
-                  <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3.5 space-y-2.5 text-xs">
-                    <p className="font-semibold text-[var(--text-primary)] uppercase tracking-wider text-[11px]">
-                      Notification Preferences (Optional)
-                    </p>
-                    <label className="flex items-start gap-2.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={whatsappMarketingConsent}
-                        onChange={(e) => setWhatsappMarketingConsent(e.target.checked)}
-                        className="mt-0.5 rounded border-[var(--border)]"
-                      />
-                      <span className="text-[var(--text-secondary)] leading-relaxed">
-                        Send me WhatsApp updates for <strong>New Products</strong>, <strong>New Offers</strong> &amp; <strong>Sale Announcements</strong>.
-                      </span>
-                    </label>
-                    <label className="flex items-start gap-2.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={emailMarketingConsent}
-                        onChange={(e) => setEmailMarketingConsent(e.target.checked)}
-                        className="mt-0.5 rounded border-[var(--border)]"
-                      />
-                      <span className="text-[var(--text-secondary)] leading-relaxed">
-                        Send me Email updates for <strong>New Products</strong>, <strong>New Offers</strong> &amp; <strong>Sale Announcements</strong> (requires email above).
-                      </span>
-                    </label>
                   </div>
 
                   <button
@@ -638,35 +603,6 @@ function RegisterPageContent() {
                       {password === confirmPassword ? '✓ Passwords match' : 'Passwords do not match'}
                     </p>
                   )}
-                </div>
-
-                {/* Explicit Marketing Consent */}
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3.5 space-y-2.5 text-xs">
-                  <p className="font-semibold text-[var(--text-primary)] uppercase tracking-wider text-[11px]">
-                    Notification Preferences (Optional)
-                  </p>
-                  <label className="flex items-start gap-2.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={emailMarketingConsent}
-                      onChange={(e) => setEmailMarketingConsent(e.target.checked)}
-                      className="mt-0.5 rounded border-[var(--border)]"
-                    />
-                    <span className="text-[var(--text-secondary)] leading-relaxed">
-                      Receive Email updates for <strong>New Products</strong>, <strong>New Offers</strong> &amp; <strong>Sale Announcements</strong>.
-                    </span>
-                  </label>
-                  <label className="flex items-start gap-2.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={whatsappMarketingConsent}
-                      onChange={(e) => setWhatsappMarketingConsent(e.target.checked)}
-                      className="mt-0.5 rounded border-[var(--border)]"
-                    />
-                    <span className="text-[var(--text-secondary)] leading-relaxed">
-                      Receive WhatsApp updates for <strong>New Products</strong>, <strong>New Offers</strong> &amp; <strong>Sale Announcements</strong>.
-                    </span>
-                  </label>
                 </div>
 
                 <button

@@ -4,6 +4,16 @@ import { verifyToken, generateToken, getCookieOptions } from '../utils/token.js'
 import { sendError } from '../utils/response.js';
 import { AppError } from './errorHandler.js';
 import { getSupabaseAnonClient, isSupabaseConfigured } from '../config/supabase.js';
+import {
+  ensureDefaultNotificationPreferences,
+  getDefaultNotificationPreferences,
+} from '../utils/consent.js';
+import {
+  PERSIST_REFRESH_COOKIE,
+  clearStorefrontAuthCookies,
+  rotatePersistentSession,
+  setPersistentAuthCookies,
+} from '../services/persistentSession.service.js';
 
 function extractBearerToken(req) {
   if (!req.headers?.authorization) return null;
@@ -219,6 +229,9 @@ export async function findOrLinkCustomerForUser(user) {
         data: patch,
       });
     }
+    customer = await ensureDefaultNotificationPreferences(customer, {
+      phone: cleanPhone || customer.phone,
+    });
   }
 
   if (!customer) {
@@ -234,6 +247,7 @@ export async function findOrLinkCustomerForUser(user) {
           email: user.email,
           phone: safePhone,
           profilePhoto: user.avatarUrl || null,
+          ...getDefaultNotificationPreferences({ phone: safePhone }),
         },
       });
     } catch (createErr) {
@@ -257,10 +271,45 @@ export async function resolveSupabaseUser(token) {
     const { data, error } = await supabase.auth.getUser(token);
     if (error || !data?.user) return null;
     const mysqlUser = await findOrCreateMySqlUserFromSupabase(data.user);
+    if (mysqlUser?.isDisabled) return null;
     return mysqlUser;
   } catch {
     return null;
   }
+}
+
+export async function resolvePersistentSessionFallback(req, res = null) {
+  if (req?._persistentSessionChecked) {
+    return req._persistentSessionResult || null;
+  }
+  const rawRefresh = req?.cookies?.[PERSIST_REFRESH_COOKIE];
+  if (!rawRefresh) {
+    req._persistentSessionChecked = true;
+    req._persistentSessionResult = null;
+    return null;
+  }
+
+  const rotated = await rotatePersistentSession({ rawRefreshToken: rawRefresh, req });
+  req._persistentSessionChecked = true;
+
+  if (!rotated?.valid) {
+    if (res) {
+      clearStorefrontAuthCookies(res);
+    }
+    req._persistentSessionResult = null;
+    return null;
+  }
+
+  if (res) {
+    setPersistentAuthCookies(res, {
+      persistentRefreshToken: rotated.rawRefreshToken || null,
+      user: rotated.user || null,
+      customer: rotated.customer || null,
+    });
+  }
+
+  req._persistentSessionResult = rotated;
+  return rotated;
 }
 
 export async function resolveSupabaseWithRefresh(req, res) {
@@ -273,6 +322,7 @@ export async function resolveSupabaseWithRefresh(req, res) {
     if (error || !data?.user || !data?.session?.access_token) return null;
 
     const mysqlUser = await findOrCreateMySqlUserFromSupabase(data.user);
+    if (mysqlUser?.isDisabled) return null;
     if (res && typeof res.cookie === 'function') {
       const opts = getCookieOptions();
       res.cookie('mc_access_token', data.session.access_token, opts);
@@ -348,7 +398,11 @@ export const requireAuth = async (req, res, next) => {
     const legacyAdminCookieToken = req.cookies?.token;
 
     const primaryToken =
-      bearerToken || supabaseCookieToken || req.cookies?.mc_refresh_token || legacyAdminCookieToken;
+      bearerToken ||
+      supabaseCookieToken ||
+      req.cookies?.mc_refresh_token ||
+      req.cookies?.[PERSIST_REFRESH_COOKIE] ||
+      legacyAdminCookieToken;
 
     if (!primaryToken) {
       return sendError(res, {
@@ -401,7 +455,35 @@ export const requireAuth = async (req, res, next) => {
       }
     }
 
-    // 3. Fallback: signed customer role cookie (when Supabase is unreachable after OTP verification)
+    // 3. Lifetime persistent MySQL session fallback (rotates opaque refresh token)
+    if (!bearerToken && req.cookies?.[PERSIST_REFRESH_COOKIE]) {
+      const persistent = await resolvePersistentSessionFallback(req, res);
+      if (persistent?.user) {
+        req.user = persistent.user;
+        if (persistent.user.role === 'admin') {
+          req.admin = {
+            id: String(persistent.user.id),
+            email: persistent.user.email,
+            name: persistent.user.fullName,
+            role: 'SUPER_ADMIN',
+            isActive: true,
+          };
+        } else if (legacyAdminCookieToken) {
+          const legacyAdmin = await resolveLegacyAdmin(legacyAdminCookieToken);
+          if (legacyAdmin) {
+            req.admin = legacyAdmin;
+          }
+        }
+        return next();
+      }
+      // If a persistent cookie was present and invalid/revoked, do not fall back to role cookie
+      return sendError(res, {
+        message: 'Invalid or revoked session. Please log in again.',
+        statusCode: 401,
+      });
+    }
+
+    // 4. Fallback: signed customer role cookie (when no persistent refresh cookie is present)
     const roleCookieToken = req.cookies?.mc_role_token;
     if (roleCookieToken) {
       try {
@@ -412,7 +494,7 @@ export const requireAuth = async (req, res, next) => {
         const decodedRole = jwt.verify(roleCookieToken, roleSecret);
         if (decodedRole?.tokenKind === 'ROLE_COOKIE' && decodedRole?.id && decodedRole?.role === 'user') {
           const mysqlUser = await prisma.user.findUnique({ where: { id: decodedRole.id } });
-          if (mysqlUser && mysqlUser.role === 'user') {
+          if (mysqlUser && !mysqlUser.isDisabled && mysqlUser.role === 'user') {
             req.user = mysqlUser;
             return next();
           }
@@ -500,7 +582,7 @@ export async function resolveCustomerFromRequest(req, res = null) {
   const customerCookie = req.cookies?.customer_token;
   const supabaseCookie = req.cookies?.mc_access_token;
 
-  // 1. Existing local customer JWT (7-day persistent cookie)
+  // 1. Short-lived local customer access JWT
   const localCandidate = customerCookie || bearerToken;
   if (localCandidate) {
     try {
@@ -510,28 +592,65 @@ export async function resolveCustomerFromRequest(req, res = null) {
           where: { id: decoded.id },
           select: CUSTOMER_PUBLIC_SELECT,
         });
-        if (customer) return customer;
+        if (customer) {
+          // Verify user is not disabled if a linked user exists
+          if (customer.email) {
+            const linkedUser = await prisma.user.findUnique({
+              where: { email: customer.email },
+              select: { isDisabled: true },
+            }).catch(() => null);
+            if (linkedUser?.isDisabled) {
+              if (res) clearStorefrontAuthCookies(res);
+              return null;
+            }
+          }
+          return customer;
+        }
       }
     } catch {
-      // Not a local customer JWT; check Supabase token next
+      // Short-lived customer_token expired or invalid; fall through to persistent refresh
     }
   }
 
-  // 2. Supabase authenticated user linked to a Customer profile (with refresh fallback)
+  // 2. Lifetime persistent MySQL session (rotates opaque refresh token & issues fresh 30m customer_token)
+  if (!bearerToken && req.cookies?.[PERSIST_REFRESH_COOKIE]) {
+    const persistent = await resolvePersistentSessionFallback(req, res);
+    if (persistent?.customer?.id) {
+      return prisma.customer.findUnique({
+        where: { id: persistent.customer.id },
+        select: CUSTOMER_PUBLIC_SELECT,
+      });
+    }
+    if (persistent?.user) {
+      const linked = await findOrLinkCustomerForUser(persistent.user);
+      if (linked) {
+        return prisma.customer.findUnique({
+          where: { id: linked.id },
+          select: CUSTOMER_PUBLIC_SELECT,
+        });
+      }
+    }
+    return null;
+  }
+
+  // 3. Supabase authenticated user linked to a Customer profile (with refresh fallback)
   const sbCandidate = bearerToken || supabaseCookie;
   let mysqlUser = sbCandidate ? await resolveSupabaseUser(sbCandidate) : null;
   if (!mysqlUser && !bearerToken && req.cookies?.mc_refresh_token) {
     mysqlUser = await resolveSupabaseWithRefresh(req, res);
   }
-  if (mysqlUser) {
+  if (mysqlUser && !mysqlUser.isDisabled) {
     const linked = await findOrLinkCustomerForUser(mysqlUser);
     if (linked) {
       if (res && typeof res.cookie === 'function' && !customerCookie) {
-        const customerJwt = generateToken({
-          id: linked.id,
-          phone: linked.phone || null,
-          type: 'CUSTOMER',
-        });
+        const customerJwt = generateToken(
+          {
+            id: linked.id,
+            phone: linked.phone || null,
+            type: 'CUSTOMER',
+          },
+          '30m'
+        );
         res.cookie('customer_token', customerJwt, getCookieOptions());
       }
       return prisma.customer.findUnique({

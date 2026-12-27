@@ -8,6 +8,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "db:migrate": "npx prisma migrate dev",
+    "db:deploy": "npx prisma db push && npx prisma generate",
     "db:seed": "node prisma/seed.js",
     "db:reset": "npx prisma migrate reset --force",
     "db:generate": "npx prisma generate",

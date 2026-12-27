@@ -238,12 +238,12 @@ export default function Header({ categories = [], festivals = [], occasions = []
               className="inline-flex items-center gap-1.5 min-[375px]:gap-2 sm:gap-3.5 group rounded-md px-0.5 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active)]"
               aria-label="Muskan Collection — Since 2002 Home"
             >
-              <div className="relative w-7 h-7 min-[375px]:w-8 min-[375px]:h-8 sm:w-11 sm:h-11 rounded-full bg-[#0A0908] border border-[var(--nav-border-strong)] overflow-hidden shrink-0 flex items-center justify-center shadow-[0_2px_10px_rgba(198,160,74,0.22)] transition-transform duration-300 group-hover:scale-[1.04]">
+              <div className="relative w-7 h-7 min-[375px]:w-8 min-[375px]:h-8 sm:w-11 sm:h-11 rounded-full bg-[#FFFDF9] border border-[var(--nav-border-strong)] p-0.5 sm:p-1 overflow-hidden shrink-0 flex items-center justify-center shadow-[0_2px_10px_rgba(198,160,74,0.22)] transition-transform duration-300 group-hover:scale-[1.04]">
                 <Image
-                  src="/logo/brand-emblem.jpg"
+                  src="/logo/muskan-logo.webp"
                   alt="Muskan Collection Logo"
-                  width={44}
-                  height={44}
+                  width={900}
+                  height={747}
                   priority
                   className="w-full h-full object-contain"
                 />

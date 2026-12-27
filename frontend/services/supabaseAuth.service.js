@@ -6,8 +6,6 @@ export async function registerUser({
   phone,
   password,
   confirmPassword,
-  emailMarketingConsent = false,
-  whatsappMarketingConsent = false,
 }) {
   const res = await api.post('/auth/register', {
     fullName,
@@ -15,8 +13,6 @@ export async function registerUser({
     phone,
     password,
     confirmPassword,
-    emailMarketingConsent: Boolean(emailMarketingConsent),
-    whatsappMarketingConsent: Boolean(whatsappMarketingConsent),
   });
   if (res.data?.accessToken) {
     setApiAccessToken(res.data.accessToken);

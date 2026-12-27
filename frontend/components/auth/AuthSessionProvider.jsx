@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { getSupabaseBrowserClient } from '@/lib/supabaseClient';
+import api from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
 
 export default function AuthSessionProvider() {
@@ -18,6 +19,28 @@ export default function AuthSessionProvider() {
   useEffect(() => {
     hydrateAuth();
   }, [hydrateAuth]);
+
+  // Background silent renewal so short-lived access tokens & 400-day sliding cookies stay active indefinitely
+  useEffect(() => {
+    const renewIfAuthenticated = () => {
+      if (useAuthStore.getState().isAuthenticated) {
+        api.post('/auth/refresh').catch(() => {});
+      }
+    };
+
+    const intervalId = setInterval(renewIfAuthenticated, 10 * 60 * 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        renewIfAuthenticated();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();

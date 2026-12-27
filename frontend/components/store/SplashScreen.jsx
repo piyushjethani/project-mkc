@@ -57,14 +57,15 @@ export default function SplashScreen() {
               className="w-full flex flex-col items-center"
             >
               {/* Official Muskan Collection Since 2002 Emblem */}
-              <div className="relative w-64 h-64 sm:w-80 sm:h-80">
+              <div className="relative w-60 h-60 sm:w-72 sm:h-72 rounded-full bg-[#FFFDF9] border border-[#D4AF37]/40 p-6 flex items-center justify-center shadow-[0_0_50px_rgba(212,175,55,0.18)]">
                 <Image
-                  src="/logo/splash-logo.jpg"
+                  src="/logo/muskan-logo.webp"
                   alt="Muskan Collection — Since 2002"
-                  fill
+                  width={900}
+                  height={747}
                   priority
-                  className="object-contain"
-                  sizes="320px"
+                  className="w-full h-full object-contain"
+                  sizes="288px"
                 />
               </div>
 

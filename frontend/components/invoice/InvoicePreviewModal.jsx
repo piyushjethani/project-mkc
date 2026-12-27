@@ -178,7 +178,7 @@ export default function InvoicePreviewModal({
   const signatureUrl = resolveStoreAssetUrl(
     storeSettings?.signaturePath || 'frontend/public/logo/authorised-signature.png'
   );
-  const logoUrl = resolveStoreAssetUrl(storeSettings?.logoPath) || '/logo/brand-emblem.jpg';
+  const logoUrl = resolveStoreAssetUrl(storeSettings?.logoPath) || '/logo/muskan-logo.png';
 
   const modalContent = (
     <div className="invoice-root" data-theme={invoiceTheme}>

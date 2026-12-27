@@ -27,7 +27,7 @@ function resolveLocalAsset(assetPath, { fallbackToLogo = false } = {}) {
     if (fs.existsSync(fromFrontendPublic)) return fromFrontendPublic;
   }
   if (!fallbackToLogo) return null;
-  const fallbackLogo = path.resolve(REPO_ROOT, 'frontend/public/logo/brand-emblem.jpg');
+  const fallbackLogo = path.resolve(REPO_ROOT, 'frontend/public/logo/muskan-logo.png');
   return fs.existsSync(fallbackLogo) ? fallbackLogo : null;
 }
 

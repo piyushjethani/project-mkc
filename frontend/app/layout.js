@@ -17,9 +17,12 @@ export const metadata = {
     'Indian Couture',
   ],
   icons: {
-    icon: '/logo/splash-logo.jpg',
-    shortcut: '/logo/splash-logo.jpg',
-    apple: '/logo/splash-logo.jpg',
+    icon: [
+      { url: '/icon.png', type: 'image/png', sizes: '192x192' },
+      { url: '/favicon.ico', sizes: 'any' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: '/apple-icon.png',
   },
 };
 
